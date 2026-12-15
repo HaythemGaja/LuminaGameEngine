@@ -39,6 +39,19 @@ class Runtime {
             const ctx = this.engine.renderizador.ctx;
             this.engine.renderizador.limpar();
 
+            // Sincroniza renderizador.camera (lida por Tilemap/Parallax/
+            // KillZone) com a câmera real — sem isto ela ficava em 0,0
+            // (mesma sincronização que Engine.renderizar faz)
+            if (this.engine.renderizador.camera) {
+                this.engine.renderizador.camera.x = this.engine.camera.x;
+                this.engine.renderizador.camera.y = this.engine.camera.y;
+                this.engine.renderizador.camera.zoom = this.engine.camera.zoom;
+                this.engine.renderizador.camera.width = this.canvas.width;
+                this.engine.renderizador.camera.height = this.canvas.height;
+                this.engine.renderizador.camera.canvasWidth = this.canvas.width;
+                this.engine.renderizador.camera.canvasHeight = this.canvas.height;
+            }
+
             this.engine.camera.aplicarTransformacao(ctx);
 
             // Renderiza entidades ordenadas por Z-Index
@@ -364,6 +377,8 @@ class Runtime {
         }
     }
 }
+
+export default Runtime;
 
 // Inicialização
 window.addEventListener('load', () => {

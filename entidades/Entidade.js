@@ -35,7 +35,6 @@ class Entidade {
 
         // Editor
         this.selecionado = false;
-        this.selecionado = false;
         this.cor = '#ff00ff'; // Cor padrão
         this.opacidade = 1.0; // Opacidade (0 a 1)
         this.visivel = true; // Visibilidade (Render)
@@ -417,8 +416,9 @@ class Entidade {
         );
 
         entidade.tipo = dados.tipo || 'objeto'; // Restaura o tipo
-        entidade.largura = dados.largura || 32;
-        entidade.altura = dados.altura || 32;
+        // !== undefined (não ||): largura/altura 0 é válida (entidades-contêiner)
+        entidade.largura = dados.largura !== undefined ? dados.largura : 32;
+        entidade.altura = dados.altura !== undefined ? dados.altura : 32;
         entidade.rotacao = dados.rotacao || 0;
         entidade.zIndex = dados.zIndex || 0;
         entidade.temGravidade = dados.temGravidade || false;
@@ -429,7 +429,7 @@ class Entidade {
         entidade.opacidade = dados.opacidade !== undefined ? Number(dados.opacidade) : 1.0;
         // Strict boolean conversion to handle string "false" correctly
         entidade.visivel = dados.visivel === false || dados.visivel === 'false' ? false : true;
-        entidade.tags = dados.tags || [];
+        entidade.tags = Array.isArray(dados.tags) ? [...dados.tags] : [];
 
         // Spawn point
         entidade.startX = dados.x;

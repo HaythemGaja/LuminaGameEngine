@@ -95,7 +95,8 @@ export default class UIComponent {
         const ctx = renderizador.ctx || renderizador; // Fallback se já for o ctx
 
         // Se for 'screen', precisamos isolar o contexto completamente
-        if (this.renderMode === 'screen') {
+        const salvouContexto = this.renderMode === 'screen';
+        if (salvouContexto) {
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
@@ -176,8 +177,10 @@ export default class UIComponent {
         } catch (e) {
             console.error("Erro render UI", e);
         } finally {
-            // Restaurar contexto (sempre, pois salvamos no inicio)
-            ctx.restore();
+            // Restaurar contexto apenas se salvamos no inicio (modo 'screen').
+            // Sem save, um restore extra desempilha o save do chamador
+            // (ex.: a transformação da câmera aplicada pela Engine).
+            if (salvouContexto) ctx.restore();
         }
 
         return true; // Sinaliza que desenhou algo para impedir o quadrado rosa de debug
@@ -545,25 +548,26 @@ export default class UIComponent {
     }
 
     desserializar(dados) {
-        this.renderMode = dados.renderMode || 'world';
-        this.usarPlayerGlobal = dados.usarPlayerGlobal || false;
-        this.imagemSlot = dados.imagemSlot || null;
-        this.imagemSlotCheio = dados.imagemSlotCheio || null;
+        const cfg = (dados && dados.config) || dados || {};
+        this.renderMode = cfg.renderMode || 'world';
+        this.usarPlayerGlobal = cfg.usarPlayerGlobal || false;
+        this.imagemSlot = cfg.imagemSlot || null;
+        this.imagemSlotCheio = cfg.imagemSlotCheio || null;
 
         // Advanced Inventory
-        this.inventoryScale = dados.inventoryScale !== undefined ? dados.inventoryScale : 1.0;
-        this.inventoryCols = dados.inventoryCols || 5;
-        this.inventoryRows = dados.inventoryRows || 4;
+        this.inventoryScale = cfg.inventoryScale !== undefined ? cfg.inventoryScale : 1.0;
+        this.inventoryCols = cfg.inventoryCols || 5;
+        this.inventoryRows = cfg.inventoryRows || 4;
 
-        this.borderTopLeft = dados.borderTopLeft || null;
-        this.borderTop = dados.borderTop || null;
-        this.borderTopRight = dados.borderTopRight || null;
-        this.borderLeft = dados.borderLeft || null;
-        this.borderRight = dados.borderRight || null;
-        this.borderBottomLeft = dados.borderBottomLeft || null;
-        this.borderBottom = dados.borderBottom || null;
-        this.borderBottomRight = dados.borderBottomRight || null;
+        this.borderTopLeft = cfg.borderTopLeft || null;
+        this.borderTop = cfg.borderTop || null;
+        this.borderTopRight = cfg.borderTopRight || null;
+        this.borderLeft = cfg.borderLeft || null;
+        this.borderRight = cfg.borderRight || null;
+        this.borderBottomLeft = cfg.borderBottomLeft || null;
+        this.borderBottom = cfg.borderBottom || null;
+        this.borderBottomRight = cfg.borderBottomRight || null;
 
-        this.elementos = dados.elementos || [];
+        this.elementos = cfg.elementos || [];
     }
 }

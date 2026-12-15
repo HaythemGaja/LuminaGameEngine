@@ -183,7 +183,8 @@ export default class ParallaxComponent {
     }
 
     desserializar(dados) {
-        this.layers = dados.layers || [];
+        const cfg = (dados && dados.config) || dados || {};
+        this.layers = cfg.layers || [];
         this.layers.forEach(l => {
             if (l.repeatX === undefined) l.repeatX = true;
             if (l.repeatY === undefined) l.repeatY = false;

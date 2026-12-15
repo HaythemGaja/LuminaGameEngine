@@ -13,8 +13,8 @@ class LanguageManager {
         // Idioma padrão
         this.defaultLanguage = 'pt-BR';
 
-        // Idioma atual (carrega do localStorage ou usa padrão)
-        this.currentLanguage = this.loadLanguagePreference() || 'en';
+        // Idioma atual (carrega do localStorage ou usa o padrão declarado)
+        this.currentLanguage = this.loadLanguagePreference() || this.defaultLanguage;
 
         // Idiomas suportados
         this.supportedLanguages = {

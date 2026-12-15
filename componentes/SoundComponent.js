@@ -74,15 +74,22 @@ export default class SoundComponent {
     }
 
     desserializar(dados) {
-        this.assetId = dados.assetId || '';
-        this.volume = dados.volume !== undefined ? dados.volume : 1.0;
-        this.loop = dados.loop || false;
-        this.autoplay = dados.autoplay || false;
-        this.isMusic = dados.isMusic || false;
+        const cfg = (dados && dados.config) || dados || {};
+        this.assetId = cfg.assetId || '';
+        this.volume = cfg.volume !== undefined ? cfg.volume : 1.0;
+        this.loop = cfg.loop || false;
+        this.autoplay = cfg.autoplay || false;
+        this.isMusic = cfg.isMusic || false;
+    }
+
+    // Entidade.destruir()/removerComponente() chamam destruir();
+    // sem este método o som continuava tocando após a remoção.
+    destruir() {
+        this.stop();
     }
 
     onDestroy() {
-        // Parar som ao destruir o objeto
+        // Parar som ao destruir o objeto (legado: chamado no restore do editor)
         this.stop();
     }
 }

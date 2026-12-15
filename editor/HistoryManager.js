@@ -144,7 +144,7 @@ export class CmdCreateEntity {
         const idx = editor.entidades.findIndex(e => e.id === this.entityId);
         if (idx !== -1) {
             editor.entidades.splice(idx, 1);
-            editor.engine.removerEntidade(this.entityId);
+            editor.engine.removerEntidade(this.entity); // Engine espera o objeto, não o id
             editor.selecionarEntidade(null);
         }
     }
@@ -184,7 +184,7 @@ export class CmdDeleteEntity {
         const idx = editor.entidades.findIndex(e => e.id === this.entityId);
         if (idx !== -1) {
             editor.entidades.splice(idx, 1);
-            editor.engine.removerEntidade(this.entityId);
+            editor.engine.removerEntidade(this.entity); // Engine espera o objeto, não o id
             editor.selecionarEntidade(null);
         }
     }

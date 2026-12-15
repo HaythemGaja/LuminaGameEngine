@@ -134,7 +134,11 @@ export default class ItemComponent {
                 if (this.destroyOnPickup) {
                     this.entidade.marcarParaDestruicao = true;
                     this.entidade.visivel = false; // Feedback instantâneo
-                    if (this.entidade.engine) {
+                    // Via Engine.removerEntidade: também limpa entidade.engine
+                    // e marca re-ordenação (splice direto não fazia isso)
+                    if (this.entidade.engine && typeof this.entidade.engine.removerEntidade === 'function') {
+                        this.entidade.engine.removerEntidade(this.entidade);
+                    } else if (this.entidade.engine) {
                         const idx = this.entidade.engine.entidades.indexOf(this.entidade);
                         if (idx > -1) this.entidade.engine.entidades.splice(idx, 1);
                     }
@@ -151,27 +155,35 @@ export default class ItemComponent {
     serializar() {
         return {
             tipo: 'ItemComponent',
+            ativo: this.ativo,
             itemId: this.itemId,
             quantidade: this.quantidade,
+            mensagemColeta: this.mensagemColeta,
             icon: this.icon, // Salvar ícone
             pickupSound: this.pickupSound,
             pickupPitch: this.pickupPitch,
             autoPickup: this.autoPickup,
-            autoPickup: this.autoPickup,
             destroyOnPickup: this.destroyOnPickup,
-            flutuar: this.flutuar
+            flutuar: this.flutuar,
+            velocidadeFlutuar: this.velocidadeFlutuar,
+            amplitudeFlutuar: this.amplitudeFlutuar
         };
     }
 
     desserializar(dados) {
-        this.itemId = dados.itemId || 'moeda';
-        this.quantidade = dados.quantidade || 1;
-        this.icon = dados.icon || ''; // Carregar ícone
-        this.pickupSound = dados.pickupSound || '';
-        this.pickupPitch = dados.pickupPitch !== undefined ? dados.pickupPitch : 1.0;
-        this.autoPickup = dados.autoPickup !== undefined ? dados.autoPickup : true;
-        this.destroyOnPickup = dados.destroyOnPickup !== undefined ? dados.destroyOnPickup : true;
-        this.flutuar = dados.flutuar !== undefined ? dados.flutuar : true;
+        const cfg = (dados && dados.config) || dados || {};
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
+        this.itemId = cfg.itemId || 'moeda';
+        this.quantidade = cfg.quantidade || 1;
+        this.mensagemColeta = cfg.mensagemColeta || '';
+        this.icon = cfg.icon || ''; // Carregar ícone
+        this.pickupSound = cfg.pickupSound || '';
+        this.pickupPitch = cfg.pickupPitch !== undefined ? cfg.pickupPitch : 1.0;
+        this.autoPickup = cfg.autoPickup !== undefined ? cfg.autoPickup : true;
+        this.destroyOnPickup = cfg.destroyOnPickup !== undefined ? cfg.destroyOnPickup : true;
+        this.flutuar = cfg.flutuar !== undefined ? cfg.flutuar : true;
+        this.velocidadeFlutuar = cfg.velocidadeFlutuar !== undefined ? cfg.velocidadeFlutuar : 2;
+        this.amplitudeFlutuar = cfg.amplitudeFlutuar !== undefined ? cfg.amplitudeFlutuar : 5;
     }
 
     // Debug Visual: Mostra a área de colisão do item E linha para o player

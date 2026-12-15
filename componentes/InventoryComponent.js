@@ -38,6 +38,9 @@ export default class InventoryComponent {
      * @returns {boolean} - True se adicionou, False se inventário cheio
      */
     addItem(itemId, qtd = 1, icon = null) {
+        // Quantidade inválida corromperia a pilha (negativa/NaN)
+        if (!Number.isFinite(qtd) || qtd <= 0) return false;
+
         // 1. Tenta empilhar (stack)
         const existingItem = this.items.find(i => i.id === itemId);
         if (existingItem) {
@@ -65,6 +68,8 @@ export default class InventoryComponent {
      * Remove um item
      */
     removeItem(itemId, qtd = 1) {
+        if (!Number.isFinite(qtd) || qtd <= 0) return false;
+
         const index = this.items.findIndex(i => i.id === itemId);
         if (index === -1) return false;
 
@@ -94,7 +99,8 @@ export default class InventoryComponent {
     }
 
     desserializar(dados) {
-        this.slots = dados.slots || 5;
-        this.items = dados.items || [];
+        const cfg = (dados && dados.config) || dados || {};
+        this.slots = cfg.slots || 5;
+        this.items = cfg.items || [];
     }
 }

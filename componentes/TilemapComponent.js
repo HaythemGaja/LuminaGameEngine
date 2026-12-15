@@ -116,8 +116,9 @@ class TilemapComponent {
 
             // Culling simples (Otimização)
             // Usar dimensões sincronizadas da câmera para robustez
-            const vW = (camera.width || ctx.canvas.width) / camera.zoom;
-            const vH = (camera.height || ctx.canvas.height) / camera.zoom;
+            const zoom = camera.zoom || 1;
+            const vW = (camera.width || ctx.canvas.width) / zoom;
+            const vH = (camera.height || ctx.canvas.height) / zoom;
 
             // Margem de segurança (1 tile) para evitar que desapareçam nas bordas
             const margin = size;
@@ -237,10 +238,13 @@ class TilemapComponent {
     }
 
     desserializar(dados) {
-        this.ativo = dados.ativo;
-        this.tileSize = dados.tileSize || 32;
-        this.scale = dados.scale !== undefined ? dados.scale : 1.0;
-        this.tiles = dados.tiles || {};
+        // Robustez: aceita flat ou config-wrapped; ativo ausente = true
+        // (antes, salvar sem o campo desligava o tilemap no load)
+        const cfg = (dados && dados.config) || dados || {};
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
+        this.tileSize = cfg.tileSize || 32;
+        this.scale = cfg.scale !== undefined ? cfg.scale : 1.0;
+        this.tiles = cfg.tiles || {};
     }
 }
 

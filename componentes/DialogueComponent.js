@@ -20,6 +20,18 @@ export default class DialogueComponent {
     }
 
     adicionarDialogo(speaker, text) {
+        // Aceita também a forma documentada nos READMEs:
+        // adicionarDialogo({ texto, nomePersonagem, avatar })
+        if (speaker && typeof speaker === 'object') {
+            const obj = speaker;
+            this.dialogos.push({
+                id: Date.now() + Math.random(),
+                speaker: obj.nomePersonagem || obj.speaker || obj.name || 'System',
+                text: obj.texto || obj.text || '...',
+                portrait: obj.avatar || obj.portrait || undefined
+            });
+            return;
+        }
         this.dialogos.push({
             id: Date.now() + Math.random(),
             speaker: speaker || 'System',
@@ -85,6 +97,19 @@ export default class DialogueComponent {
 
     atualizar(entidade, dt) {
         // Lógica de tempo se quisermos auto-advance
+    }
+
+    /**
+     * Chamado por Entidade.removerComponente()/destruir(): remove os
+     * listeners globais de teclado/mouse registrados em iniciar().
+     */
+    destruir() {
+        this.ativo = false;
+        if (this._inputHandler && typeof window !== 'undefined') {
+            window.removeEventListener('keydown', this._inputHandler);
+            window.removeEventListener('mousedown', this._inputHandler);
+            this._inputHandler = null;
+        }
     }
 
     // Renderiza a caixa de diálogo na tela (UI Overlay)
@@ -225,10 +250,9 @@ export default class DialogueComponent {
     }
 
     desserializar(dados) {
-        this.dialogos = dados.dialogos || [];
-
         // Robustez: aceita flat ou config-wrapped
-        const cfg = dados.config || dados;
+        const cfg = (dados && dados.config) || dados || {};
+        this.dialogos = cfg.dialogos || [];
         this.corFundo = cfg.corFundo || '#000000';
         this.corTexto = cfg.corTexto || '#ffffff';
         this.opacidadeFundo = cfg.opacidadeFundo !== undefined ? cfg.opacidadeFundo : 0.8;

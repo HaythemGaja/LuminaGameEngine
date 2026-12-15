@@ -50,7 +50,9 @@ class LoopJogo {
             let deltaTime = (tempoAtual - this.tempoAnterior) / 1000;
 
             // Clamp deltaTime (Max 0.1s = 10 FPS) to prevent physics explosion/tunneling on lag spikes
+            // E nunca negativo (salto de relógio para trás daria dt < 0)
             if (deltaTime > 0.1) deltaTime = 0.1;
+            if (deltaTime < 0) deltaTime = 0;
 
             this.tempoAnterior = tempoAtual;
 

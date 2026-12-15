@@ -168,7 +168,7 @@ lumina-engine/
 │   └── ...
 ├── sistemas/               # Specialized systems
 │   └── LightingSystem.js
-└── documentation/          # Documentation
+└── docs/          # Documentation
 ```
 
 ### ECS Pattern
@@ -293,7 +293,7 @@ dialogue.adicionarDialogo({
 npc.adicionarComponente('DialogueComponent', dialogue);
 ```
 
-More examples in the [complete documentation](documentation/GAME_ENGINE_COMPLETA.md#exemplos-de-uso) (Portuguese).
+More examples in the [complete documentation](docs/GAME_ENGINE_COMPLETA.pt-BR.md#exemplos-de-uso) (Portuguese).
 
 ---
 
@@ -386,7 +386,7 @@ More tutorials in the [user manual](documentation/MANUAL_DE_USO.md) (Portuguese)
 - ✅ Disable gizmos on Play
 - ✅ Use culling (don't render off-screen)
 
-More solutions in the [troubleshooting guide](documentation/GAME_ENGINE_COMPLETA.md#troubleshooting) (Portuguese).
+More solutions in the [troubleshooting guide](docs/GAME_ENGINE_COMPLETA.pt-BR.md#troubleshooting) (Portuguese).
 
 ---
 
@@ -419,8 +419,8 @@ This project is open source under the MIT License.
 
 ### Educational Resources
 
-- **[Complete Documentation](documentation/GAME_ENGINE_COMPLETA.md)** - Learn everything about the engine (Portuguese)
-- **[Code Examples](documentation/GAME_ENGINE_COMPLETA.md#exemplos-de-uso)** - Ready snippets (Portuguese)
+- **[Complete Documentation](docs/GAME_ENGINE_COMPLETA.pt-BR.md)** - Learn everything about the engine (Portuguese)
+- **[Code Examples](docs/GAME_ENGINE_COMPLETA.pt-BR.md#exemplos-de-uso)** - Ready snippets (Portuguese)
 - **Source Code** - Explore and learn from the code
 
 ### Important Concepts

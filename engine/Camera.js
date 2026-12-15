@@ -65,15 +65,13 @@ class Camera {
      * Define o zoom da câmera
      */
     definirZoom(novoZoom, pontoFoco = null) {
-        const zoomAnterior = this.zoom;
+        // Se há um ponto de foco (ex: posição do mouse), captura o ponto do
+        // mundo ANTES de mudar o zoom, para que ele continue sob o cursor.
+        const mundoAntes = pontoFoco ? this.telaParaMundo(pontoFoco.x, pontoFoco.y) : null;
+
         this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, novoZoom));
 
-        // Se há um ponto de foco (ex: posição do mouse), ajusta a câmera
-        // para que o zoom seja centrado nesse ponto
         if (pontoFoco) {
-            const mundoAntes = this.telaParaMundo(pontoFoco.x, pontoFoco.y);
-            // Após mudar o zoom, recalcula
-            const fator = this.zoom / zoomAnterior;
             this.x = mundoAntes.x - (pontoFoco.x / this.zoom);
             this.y = mundoAntes.y - (pontoFoco.y / this.zoom);
         }

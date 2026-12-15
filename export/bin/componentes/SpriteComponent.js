@@ -116,18 +116,6 @@ export class SpriteComponent {
         }
     }
 
-    get assetId() {
-        return this._assetId;
-    }
-
-    set assetId(val) {
-        this._assetId = val;
-        // Tenta carregar imediatamente se possível
-        if (typeof window !== 'undefined' && window.editor && window.editor.assetManager) {
-            this.atualizar(this.entidade, 0);
-        }
-    }
-
     /**
      * Adiciona ou atualiza uma animação
      */
@@ -420,11 +408,13 @@ export class SpriteComponent {
         // ==========================
         // Configuração de Suavização
         // ==========================
+        // Começa com o padrão global do Renderizador
         const originalSmoothing = ctx.imageSmoothingEnabled;
         let targetSmoothing = (typeof renderizador.imageSmoothingEnabledDefault === 'boolean')
             ? renderizador.imageSmoothingEnabledDefault
             : false;
 
+        // Override por asset (se existir)
         if (typeof window !== 'undefined' && window.editor && window.editor.assetManager && this.assetId) {
             const asset = window.editor.assetManager.obterAsset(this.assetId);
             if (asset && typeof asset.imageSmoothing === 'boolean') {
@@ -663,6 +653,7 @@ export class SpriteComponent {
                 );
             }
             ctx.restore();
+            // Restaurar suavização original após desenhar este sprite
             if (ctx.imageSmoothingEnabled !== originalSmoothing) {
                 ctx.imageSmoothingEnabled = originalSmoothing;
                 ctx.mozImageSmoothingEnabled = originalSmoothing;
@@ -717,7 +708,6 @@ export class SpriteComponent {
         this.scaleX = cfg.scaleX !== undefined ? cfg.scaleX : 1.0;
         this.scaleY = cfg.scaleY !== undefined ? cfg.scaleY : 1.0;
         this.offsetX = cfg.offsetX || 0;
-        this.offsetY = cfg.offsetY || 0;
         this.offsetY = cfg.offsetY || 0;
         this.autoplayAnim = cfg.autoplayAnim || '';
         this.tiled = !!cfg.tiled;

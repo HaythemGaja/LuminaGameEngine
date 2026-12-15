@@ -215,9 +215,11 @@ export default class KillZoneComponent {
         const camera = renderizador.camera;
 
         // 1. Desenhar Ponto de Respawn (Debug)
+        // Mundo puro: a câmera já está transformada no ctx pelo chamador
+        // (mesma correção já aplicada à linha global abaixo).
         if (this.resetPosition && !this.destroyPlayer) {
-            const rX = (this.resetPosition.x || 0) - camera.x;
-            const rY = (this.resetPosition.y || 0) - camera.y;
+            const rX = (this.resetPosition.x || 0);
+            const rY = (this.resetPosition.y || 0);
 
             ctx.save();
             ctx.fillStyle = '#00ff00';

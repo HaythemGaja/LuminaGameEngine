@@ -470,15 +470,12 @@ class CollisionComponent {
         // Itera sobre scripts para chamar o callback
         entidadeAlvo.componentes.forEach(comp => {
             // Verifica se é ScriptComponent E se tem o método do evento
+            // (else-if: ScriptComponent já expõe onTriggerEnter/onCollisionEnter
+            // como proxy; sem o else, o hook do script disparava duas vezes)
             if (comp.tipo === 'ScriptComponent' && comp[nomeEvento]) {
                 comp[nomeEvento](param);
-            }
-            // Suporte Hacky para componentes nativos como CheckpointComponent?
-            // Se CheckpointComponent tiver onTriggerEnter, chamamos direto?
-            // Melhor: CheckpointComponent deveria implementar onTriggerEnter e ser chamado aqui também.
-            // Mas padrão arquitetural atual parece focar em ScriptComponent wrappers.
-            // Vamos dar suporte genérico:
-            if (comp[nomeEvento] && typeof comp[nomeEvento] === 'function') {
+            } else if (comp[nomeEvento] && typeof comp[nomeEvento] === 'function') {
+                // Suporte genérico para componentes nativos (CheckpointComponent, KillZoneComponent...)
                 comp[nomeEvento](param);
             }
         });

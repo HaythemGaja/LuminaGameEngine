@@ -133,19 +133,20 @@ class LightComponent {
     }
 
     desserializar(dados) {
-        this.tipoLuz = dados.tipoLuz || 'point';
-        this.cor = dados.cor || '#ffdd88';
-        this.intensidade = dados.intensidade !== undefined ? dados.intensidade : 1.0;
-        this.raio = dados.raio || 200;
-        this.atenuacao = dados.atenuacao !== undefined ? dados.atenuacao : 1.0;
-        this.angulo = dados.angulo || 0;
-        this.coneAngulo = dados.coneAngulo || 45;
-        this.offsetX = dados.offsetX || 0;
-        this.offsetY = dados.offsetY || 0;
-        this.flickering = dados.flickering || false;
-        this.flickerSpeed = dados.flickerSpeed || 5.0;
-        this.flickerAmount = dados.flickerAmount || 0.2;
-        this.ativo = dados.ativo !== undefined ? dados.ativo : true;
+        const cfg = (dados && dados.config) || dados || {};
+        this.tipoLuz = cfg.tipoLuz || 'point';
+        this.cor = cfg.cor || '#ffdd88';
+        this.intensidade = cfg.intensidade !== undefined ? cfg.intensidade : 1.0;
+        this.raio = cfg.raio || 200;
+        this.atenuacao = cfg.atenuacao !== undefined ? cfg.atenuacao : 1.0;
+        this.angulo = cfg.angulo || 0;
+        this.coneAngulo = cfg.coneAngulo || 45;
+        this.offsetX = cfg.offsetX || 0;
+        this.offsetY = cfg.offsetY || 0;
+        this.flickering = cfg.flickering || false;
+        this.flickerSpeed = cfg.flickerSpeed || 5.0;
+        this.flickerAmount = cfg.flickerAmount || 0.2;
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
     }
 }
 

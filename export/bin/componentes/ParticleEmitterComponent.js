@@ -520,9 +520,10 @@ export class ParticleEmitterComponent {
             const worldX = emitterX + p.x;
             const worldY = emitterY + p.y;
 
-            // Posição na tela
-            const screenX = worldX - camera.x;
-            const screenY = worldY - camera.y;
+            // Posição em coordenadas de mundo: a transformação da câmera
+            // já foi aplicada ao ctx pelo chamador (Engine/Editor).
+            const screenX = worldX;
+            const screenY = worldY;
 
             // Interpolação de propriedades
             const tamanho = this.lerp(this.tamanhoInicial, this.tamanhoFinal, t);
@@ -573,8 +574,8 @@ export class ParticleEmitterComponent {
             const worldX = emitterX + r.x;
             const worldY = emitterY + r.y;
 
-            const screenX = worldX - camera.x;
-            const screenY = worldY - camera.y;
+            const screenX = worldX;
+            const screenY = worldY;
 
             const tamanho = this.lerp(r.tamanho, 0, t);
             const opacidade = this.lerp(this.opacidadeInicial * 0.7, 0, t);
@@ -613,6 +614,19 @@ export class ParticleEmitterComponent {
     serializar() {
         return {
             tipo: 'ParticleEmitterComponent',
+            templateId: this.templateId,
+            variacao: this.variacao,
+            usarTextura: this.usarTextura,
+            texturaUrl: this.texturaUrl,
+            texturaLargura: this.texturaLargura,
+            texturaAltura: this.texturaAltura,
+            colidirComChao: this.colidirComChao,
+            alturaChao: this.alturaChao,
+            colidirComObjetos: this.colidirComObjetos,
+            criarRespingo: this.criarRespingo,
+            respingoQuantidade: this.respingoQuantidade,
+            respingoVelocidadeMin: this.respingoVelocidadeMin,
+            respingoVelocidadeMax: this.respingoVelocidadeMax,
             emitindo: this.emitindo,
             taxaEmissao: this.taxaEmissao,
             maxParticulas: this.maxParticulas,
@@ -640,7 +654,9 @@ export class ParticleEmitterComponent {
     }
 
     desserializar(dados) {
-        Object.assign(this, dados);
+        // Robustez: aceita flat ou config-wrapped (como os demais componentes)
+        const cfg = (dados && dados.config) || dados || {};
+        Object.assign(this, cfg);
         // Reinicializar estado
         this.particulas = [];
         this.acumulador = 0;

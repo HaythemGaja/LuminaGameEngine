@@ -163,7 +163,7 @@ LuminaGameEngine/
 │   └── ...
 ├── sistemas/               # Sistemas especializados
 │   └── LightingSystem.js
-└── documentation/          # Documentação
+└── docs/          # Documentação
 ```
 
 ### Padrão ECS
@@ -288,7 +288,7 @@ dialogue.adicionarDialogo({
 npc.adicionarComponente('DialogueComponent', dialogue);
 ```
 
-Mais exemplos na [documentação completa](documentation/GAME_ENGINE_COMPLETA.md#exemplos-de-uso).
+Mais exemplos na [documentação completa](docs/GAME_ENGINE_COMPLETA.pt-BR.md#exemplos-de-uso).
 
 ---
 
@@ -381,7 +381,7 @@ Mais tutoriais no [manual de uso](documentation/MANUAL_DE_USO.md).
 - ✅ Desative gizmos no Play
 - ✅ Use culling (não renderizar fora da tela)
 
-Mais soluções no [troubleshooting guide](documentation/GAME_ENGINE_COMPLETA.md#troubleshooting).
+Mais soluções no [troubleshooting guide](docs/GAME_ENGINE_COMPLETA.pt-BR.md#troubleshooting).
 
 ---
 
@@ -414,8 +414,8 @@ Este projeto é open source sob a licença MIT.
 
 ### Recursos Educacionais
 
-- **[Documentação Completa](documentation/GAME_ENGINE_COMPLETA.md)** - Aprenda tudo sobre a engine
-- **[Exemplos de Código](documentation/GAME_ENGINE_COMPLETA.md#exemplos-de-uso)** - Snippets prontos
+- **[Documentação Completa](docs/GAME_ENGINE_COMPLETA.pt-BR.md)** - Aprenda tudo sobre a engine
+- **[Exemplos de Código](docs/GAME_ENGINE_COMPLETA.pt-BR.md#exemplos-de-uso)** - Snippets prontos
 - **Código Fonte** - Explore e aprenda com o código
 
 ### Conceitos Importantes

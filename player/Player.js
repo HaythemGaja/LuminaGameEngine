@@ -40,8 +40,9 @@ class Player {
      */
     atualizar(deltaTime) {
         if (this.movimentacao && this.engine) {
-            // Processa input
-            this.movimentacao.processarInput(this, this.engine.input);
+            // Processa input: as movimentações esperam a ENGINE (com
+            // teclaPressionada/teclaPrecionadaAgora), não o objeto input cru
+            this.movimentacao.processarInput(this, this.engine);
 
             // Atualiza movimentação
             this.movimentacao.atualizar(this, deltaTime);

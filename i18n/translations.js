@@ -113,6 +113,7 @@ const translations = {
         'component.parallax': 'Parallax',
         'component.checkpoint': 'Checkpoint',
         'component.killzone': 'Kill Zone',
+        'component.sound': 'Componente de Som',
 
         // Transform Component
         'transform.title': 'Transform',
@@ -163,6 +164,7 @@ const translations = {
         'collision.mirror': 'Espelhar Offset (Mirror)',
         'collision.flippedX': 'X Invertido (Flip)',
         'collision.trigger': 'É Gatilho (Fantasma)',
+        'collision.solid': 'É Sólido',
         'collision.autofit': 'Auto-Ajustar',
         'collision.oneWay': 'Plataforma One-Way',
 
@@ -989,6 +991,7 @@ const translations = {
         'ui.typeIcons': 'Icons',
         'ui.typeImage': 'Image',
         'ui.typeText': 'Text',
+        'ui.typeInventory': 'Inventory',
         'ui.varCurrent': 'Current Variable',
         'ui.varMax': 'Max Variable',
         'ui.imgAsset': 'Image Asset',

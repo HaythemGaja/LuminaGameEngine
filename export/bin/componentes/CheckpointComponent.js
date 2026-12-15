@@ -44,9 +44,10 @@ export default class CheckpointComponent {
         if (typeof window !== 'undefined' && window.editor && !window.editor.modoEdicao) return; // Hide in Play
 
         const ctx = renderizador.ctx;
-        const camera = renderizador.camera;
-        const x = this.entidade.x - camera.x;
-        const y = this.entidade.y - camera.y;
+        // A transformação da câmera já foi aplicada ao contexto pelo
+        // chamador (Engine/EditorPrincipal/Runtime): desenhar em mundo.
+        const x = this.entidade.x;
+        const y = this.entidade.y;
 
         ctx.save();
         ctx.fillStyle = '#f1c40f';

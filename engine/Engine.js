@@ -69,6 +69,14 @@ class Engine {
             this.input.teclas[e.key] = false;
             this.input.teclasLiberadas[e.key] = true;
         });
+
+        // Sem isto, trocar de janela com tecla pressionada deixava
+        // input.teclas[key] preso em true para sempre (keyup perdido)
+        window.addEventListener('blur', () => {
+            this.input.teclas = {};
+            this.input.teclasPrecionadas = {};
+            this.input.teclasLiberadas = {};
+        });
     }
 
     /**

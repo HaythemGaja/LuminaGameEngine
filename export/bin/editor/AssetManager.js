@@ -12,7 +12,7 @@ export class AssetManager {
     }
 
     criarPasta(nome, parentId = null) {
-        const id = 'folder_' + Date.now() + Math.floor(Math.random() * 100);
+        const id = 'folder_' + Date.now() + '_' + (this.nextId++); // contador: único mesmo no mesmo ms
         const folder = {
             id: id,
             tipo: 'folder',
@@ -20,12 +20,12 @@ export class AssetManager {
             parentId: parentId
         };
         this.folders.push(folder);
-        this.editor.log(`Pasta criada: ${folder.nome}`, 'success');
+        this.editor?.log(`Pasta criada: ${folder.nome}`, 'success');
         return folder;
     }
 
     criarSpriteAsset(nome, categoria = 'tileset', folderId = null) {
-        const id = 'asset_sprite_' + Date.now();
+        const id = 'asset_sprite_' + Date.now() + '_' + (this.nextId++); // contador: único mesmo no mesmo ms
         const novoSprite = {
             id: id,
             tipo: 'sprite',
@@ -37,10 +37,11 @@ export class AssetManager {
             larguraFrame: 32,
             alturaFrame: 32,
             animacoes: {},
+            // Permite sobrescrever a suavização global por asset (true/false)
             imageSmoothing: undefined
         };
         this.assets.sprites.push(novoSprite);
-        this.editor.log(`Asset criado: ${novoSprite.nome}`, 'success');
+        this.editor?.log(`Asset criado: ${novoSprite.nome}`, 'success');
         return novoSprite;
     }
 
@@ -100,7 +101,7 @@ export class AssetManager {
     }
 
     criarAudioAsset(nome, folderId = null) {
-        const id = 'asset_audio_' + Date.now();
+        const id = 'asset_audio_' + Date.now() + '_' + (this.nextId++); // contador: único mesmo no mesmo ms
         const novoAudio = {
             id: id,
             tipo: 'audio', // 'audio'
@@ -110,7 +111,7 @@ export class AssetManager {
             volume: 1.0 // Volume base (fator de correção)
         };
         this.assets.sons.push(novoAudio);
-        this.editor.log(`Audio criado: ${novoAudio.nome}`, 'success');
+        this.editor?.log(`Audio criado: ${novoAudio.nome}`, 'success');
         return novoAudio;
     }
 
@@ -119,7 +120,7 @@ export class AssetManager {
         let index = this.assets.sprites.findIndex(a => a.id === id);
         if (index > -1) {
             this.assets.sprites.splice(index, 1);
-            this.editor.log('Asset (Sprite) removido.', 'warning');
+            this.editor?.log('Asset (Sprite) removido.', 'warning');
             this.syncGlobalAssets(); // Sync
             return true;
         }
@@ -127,7 +128,7 @@ export class AssetManager {
         index = this.assets.sons.findIndex(a => a.id === id);
         if (index > -1) {
             this.assets.sons.splice(index, 1);
-            this.editor.log('Asset (Audio) removido.', 'warning');
+            this.editor?.log('Asset (Audio) removido.', 'warning');
             this.syncGlobalAssets(); // Sync
             return true;
         }
@@ -216,7 +217,7 @@ export class AssetManager {
             // Atualizar asset
             const novoSource = canvas.toDataURL('image/png');
             this.atualizarAsset(id, { source: novoSource });
-            this.editor.log(`Fundo preto removido do asset: ${asset.nome}`, 'success');
+            this.editor?.log(`Fundo preto removido do asset: ${asset.nome}`, 'success');
         };
     }
 }

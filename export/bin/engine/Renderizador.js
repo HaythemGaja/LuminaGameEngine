@@ -12,7 +12,7 @@ class Renderizador {
         // Flag global de suavização (padrão: desligado para pixel art)
         this.imageSmoothingEnabledDefault = false;
 
-        // Aplicar configuração inicial de suavização
+        // Desativar suavização para deixar os pixels nítidos (ideal para pixel art)
         this._configurarImageSmoothing();
     }
 
@@ -30,8 +30,8 @@ class Renderizador {
     desenharRetangulo(x, y, largura, altura, cor = '#ffffff') {
         this.ctx.fillStyle = cor;
         this.ctx.fillRect(
-            x - this.camera.x,
-            y - this.camera.y,
+            x,
+            y,
             largura,
             altura
         );
@@ -44,8 +44,8 @@ class Renderizador {
         this.ctx.fillStyle = cor;
         this.ctx.beginPath();
         this.ctx.arc(
-            x - this.camera.x,
-            y - this.camera.y,
+            x,
+            y,
             raio,
             0,
             Math.PI * 2
@@ -60,7 +60,7 @@ class Renderizador {
         this.ctx.fillStyle = cor;
         this.ctx.font = `${tamanho}px Arial`;
         this.ctx.textAlign = alinhamento;
-        this.ctx.fillText(texto, x - this.camera.x, y - this.camera.y);
+        this.ctx.fillText(texto, x, y);
     }
 
     /**
@@ -70,8 +70,8 @@ class Renderizador {
         this.ctx.strokeStyle = cor;
         this.ctx.lineWidth = espessura;
         this.ctx.beginPath();
-        this.ctx.moveTo(x1 - this.camera.x, y1 - this.camera.y);
-        this.ctx.lineTo(x2 - this.camera.x, y2 - this.camera.y);
+        this.ctx.moveTo(x1, y1);
+        this.ctx.lineTo(x2, y2);
         this.ctx.stroke();
     }
 
@@ -82,8 +82,8 @@ class Renderizador {
         this.ctx.strokeStyle = cor;
         this.ctx.lineWidth = espessura;
         this.ctx.strokeRect(
-            x - this.camera.x,
-            y - this.camera.y,
+            x,
+            y,
             largura,
             altura
         );
@@ -120,20 +120,8 @@ class Renderizador {
         this.canvas.width = largura;
         this.canvas.height = altura;
 
-        // Reaplica configuração de suavização após mudar o tamanho
+        // Redefinir configuração de suavização (é resetada ao mudar width/height)
         this._configurarImageSmoothing();
-    }
-
-    /**
-     * Configura suavização de imagem do contexto 2D
-     */
-    _configurarImageSmoothing() {
-        if (!this.ctx) return;
-        const enabled = !!this.imageSmoothingEnabledDefault;
-        this.ctx.imageSmoothingEnabled = enabled;
-        this.ctx.mozImageSmoothingEnabled = enabled;
-        this.ctx.webkitImageSmoothingEnabled = enabled;
-        this.ctx.msImageSmoothingEnabled = enabled;
     }
 
     /**
@@ -142,6 +130,20 @@ class Renderizador {
     setImageSmoothing(enabled) {
         this.imageSmoothingEnabledDefault = !!enabled;
         this._configurarImageSmoothing();
+    }
+
+    /**
+     * Configura o modo de suavização de imagem do contexto 2D
+     * (chamado no construtor e após cada redimensionamento)
+     */
+    _configurarImageSmoothing() {
+        if (!this.ctx) return;
+        const enabled = !!this.imageSmoothingEnabledDefault;
+        this.ctx.imageSmoothingEnabled = enabled;
+        // Compatibilidade com navegadores antigos
+        this.ctx.mozImageSmoothingEnabled = enabled;
+        this.ctx.webkitImageSmoothingEnabled = enabled;
+        this.ctx.msImageSmoothingEnabled = enabled;
     }
 }
 

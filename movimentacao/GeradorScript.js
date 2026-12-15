@@ -351,9 +351,8 @@ class MovimentacaoCorridaScript {
      * Atualiza a movimentação
      */
     atualizar(deltaTime) {
-            this.entidade.x += this.entidade.velocidadeX * deltaTime;
-            this.entidade.y += this.entidade.velocidadeY * deltaTime;
-        }
+        this.entidade.x += this.entidade.velocidadeX * deltaTime;
+        this.entidade.y += this.entidade.velocidadeY * deltaTime;
 
         // --- Lógica de Animação ---
         const sprite = this.entidade.obterComponente('SpriteComponent');
@@ -363,7 +362,7 @@ class MovimentacaoCorridaScript {
             else if (this.entidade.velocidadeX < 0) sprite.inverterX = true;
 
             // Estados
-            if (this.estado === 'parado') sprite.play(animIdle); 
+            if (this.estado === 'parado') sprite.play(animIdle);
             else if (this.estado === 'andando') sprite.play(animWalk);
             else if (this.estado === 'correndo') sprite.play(animRun);
         }
@@ -4216,14 +4215,14 @@ class InteractionScript {
             "        // <red>Texto</red> -> <span style=\"color: #ff5555\">Texto</span>",
             "        ",
             "        let html = texto",
-            "            .replace(/<red>(.*?)<\\\\/red>/gi, '<span style=\"color: #ff5555\">$1</span>')",
-            "            .replace(/<blue>(.*?)<\\\\/blue>/gi, '<span style=\"color: #5555ff\">$1</span>')",
-            "            .replace(/<green>(.*?)<\\\\/green>/gi, '<span style=\"color: #55ff55\">$1</span>')",
-            "            .replace(/<yellow>(.*?)<\\\\/yellow>/gi, '<span style=\"color: #ffff55\">$1</span>')",
-            "            .replace(/<gold>(.*?)<\\\\/gold>/gi, '<span style=\"color: #ffaa00\">$1</span>')",
-            "            .replace(/<purple>(.*?)<\\\\/purple>/gi, '<span style=\"color: #ff55ff\">$1</span>')",
+            "            .replace(/<red>(.*?)<\\/red>/gi, '<span style=\"color: #ff5555\">$1</span>')",
+            "            .replace(/<blue>(.*?)<\\/blue>/gi, '<span style=\"color: #5555ff\">$1</span>')",
+            "            .replace(/<green>(.*?)<\\/green>/gi, '<span style=\"color: #55ff55\">$1</span>')",
+            "            .replace(/<yellow>(.*?)<\\/yellow>/gi, '<span style=\"color: #ffff55\">$1</span>')",
+            "            .replace(/<gold>(.*?)<\\/gold>/gi, '<span style=\"color: #ffaa00\">$1</span>')",
+            "            .replace(/<purple>(.*?)<\\/purple>/gi, '<span style=\"color: #ff55ff\">$1</span>')",
             "             // Adicione mais cores conforme necessidade",
-            "            .replace(/<([a-z]+)>(.*?)<\\\\/\\\\1>/gi, '<span style=\"color: $1\">$2</span>'); // Fallback genérico (ex: <orange>)",
+            "            .replace(/<([a-z]+)>(.*?)<\\/\\1>/gi, '<span style=\"color: $1\">$2</span>'); // Fallback genérico (ex: <orange>)",
             "",
             "        return html;",
             "    }",
