@@ -378,3 +378,687 @@ npm install && npm run build   # success, dist/ produced, then cleaned
 node check_build.js       # PASS script / PASS css (after fix, §27)
 ```
 
+---
+
+# Second pass (fresh eyes, same day)
+
+Scope and method: re-read the tree as if new, excluding everything
+above (§1–28 and its found-not-fixed list were not redone). Five
+scoped read-only audits (core, components, movement, editor, shell)
+plus direct probes; every fix below was reproduced or traced before
+editing, and pinned by a new test unless no headless harness exists
+for the touched code (`EditorPrincipal.js` panels, browser DOM).
+Numbering continues as S1… to avoid colliding with §1–28.
+
+## Core engine / entities / lighting / audio
+
+- **S1. `Engine.removerEntidade` never destroyed components.** It only
+  spliced and nulled `engine`, so deleted entities kept music playing
+  and Dialogue global listeners leaked forever (no caller anywhere
+  called `entidade.destruir()` on delete/death/pickup). It now runs
+  `destruir()`/`onDestroy()` per component but deliberately does NOT
+  clear the component Map (editor undo re-adds the same object).
+  `iniciarPlayMode` got the same loop instead of dropping the array.
+- **S2. Self-removal during update skipped the next entity.**
+  `Engine.atualizar` iterated the live array; A removing itself made
+  the iterator skip B for that frame (mass removals skipped many).
+  Both branches now iterate a snapshot copy.
+- **S3. A throwing draw leaked the canvas save stack and killed the
+  loop.** `Entidade.renderizar` had no per-component catch (unlike
+  `atualizar`), and `Engine.renderizar` had no `finally` around the
+  camera restore, so one bad component left `saves=2 restores=0` and
+  the loop's catch stopped the game. Per-component catch added; the
+  entity loop is wrapped in try/finally.
+- **S4. NaN recovery guarded only `y`.** `velocidadeX = NaN` poisoned
+  `x` forever (invisible entity, culling comparisons false) while the
+  `y` control recovered. Both guards now test `x || y`. The
+  constructor also assigned raw `startX = x` (unsanitized), so a NaN
+  spawn point survived even after `x` was reset — now `startX = this.x`.
+- **S5. `Entidade.serializar` returned the live `tags` array.**
+  Mutating a saved snapshot mutated the entity (§2 fixed only the
+  load side). Now emits a copy.
+- **S6. Lifecycle never fell back to `onDestroy`.** `Entidade`
+  `removerComponente`/`destruir` called only `destruir()`;
+  `onDestroy`-only legacy components were skipped. Both sites (and S1)
+  now fall back.
+- **S7. `Camera.definirZoom(NaN)` poisoned zoom permanently** (clamps
+  propagate NaN; `aplicarTransformacao` guarded x/y but not zoom), and
+  `mover(NaN, …)` was unguarded. Both now ignore non-finite input.
+- **S8. NaN loop timestamp poisoned every later frame.** The dt clamps
+  (`> 0.1`, `< 0`) are both false for NaN and NaN landed in
+  `tempoAnterior`. Non-finite dt is now treated as 0.
+- **S9. `EntidadeFactory` re-assigned raw `x/y/startX/startY` after
+  the constructor sanitized them**, resurrecting NaN. Redundant block
+  removed (see also S4 for the constructor half).
+- **S10. `MaquinaEstado.definirEstadoInicial` skipped `entrar`** when
+  the entity was already bound (order entity→initial-state left the
+  initial state never entered; `mudarEstado` did it correctly). Now
+  exits the old state and enters the new one when bound.
+- **S11. Edge-triggered keys survived while `simulado=false`** and
+  fired on the first Play frame (e.g. a jump pressed in edit mode).
+  `Engine.atualizar` now clears `teclasPrecionadas/Liberadas` before
+  the early return.
+- **S12. Lighting canvas reallocated every frame.** The size check
+  compared the 2× light canvas against the unscaled screen size
+  (`2W !== W` always), so `atualizarTamanho()` ran per render.
+  Compares against the scaled size now. Distinct from the pass-1
+  camera-transform item for this file.
+- **S13. Flicker trough intensity 0 popped to full.** Three sites used
+  `_currentIntensity || intensidade`; at the clamp trough 0 is valid
+  and became the configured intensity. Now `!== undefined` checks.
+- **S14. Audio asset volume 0 played at full volume** (`metaVol || 1.0`
+  in `AudioManager.play`; the sync side preserves a real 0), and
+  `playMusic` while muted returned before `stopMusic()`, keeping the
+  old track silently playing (unmute resumed it instead of the
+  requested track). Both fixed.
+
+## Components
+
+- **S15. Collision trigger classification was wrong.** It tested
+  `entidade.isTrigger` (a property `Entidade` does not have) instead
+  of the other entity's `CollisionComponent.isTrigger`: a solid
+  trigger zone produced a spurious `onCollisionEnter` every frame
+  (plus the correct trigger enter) and physically blocked the mover.
+  It also `return`ed from the whole scan after the first trigger
+  contact, never visiting later entities. Classification now uses the
+  other component; trigger contact skips resolution per-entity
+  (`continue`), not per-scan.
+- **S16. `onTriggerStay` was gated by the wrong lookup.** The gate was
+  `entidade.obterComponente('ScriptComponent')` on the *mover* — both
+  loaders register scripts under unique keys (`Script_X`, `script_…`),
+  so the gate was never true in loaded games, and the trigger-side
+  script's stay depended on the mover having a script. Stay now fires
+  per-target unconditionally (the dispatcher no-ops without a handler).
+- **S17. Inactive triggers still fired.** `verificarTriggers` filtered
+  only on `isTrigger`, not `ativo`. Added.
+- **S18. `MapCollision` tile argument was dropped.** The call passed
+  `{x, y}` as a 4th argument to a 3-parameter dispatcher. The
+  dispatcher now forwards an optional extra argument.
+- **S19. Saved collision size was overwritten on editor load.** Editor
+  reconstruction desserializes *before* `adicionarComponente`, whose
+  `inicializar` auto-fit `32 → entity size` then corrupted an explicit
+  saved 32 on a 64 entity every load (the export template's opposite
+  order kept it — editor≠player divergence). `desserializar` now flags
+  `_veioDeSave`; auto-fit only applies to freshly created components.
+- **S20. KillZone: `resetPosition` was dead configuration.** Priority 2
+  delegated to `player.morrer()` whenever it was a function — but base
+  `Entidade.morrer()` exists on every player, so it always won,
+  ignoring the zone's reset point and any `onDeath` script. Delegation
+  now requires an *instance-assigned* `morrer` (the RespawnScript
+  pattern `this.entidade.morrer = …`), falling through to the
+  checkpoint/`resetPosition` respawn (probe: respawn at 10,20 instead
+  of configured 777,888). Also: new `ativo` field (serialized,
+  checked in `atualizar`/`onTriggerEnter` — the component had no way
+  to be disabled), player recognition now accepts `nome 'player'` and
+  the `player` tag (was exact `tipo`/`'Player'` only), the global
+  kill line width divides by camera zoom (was hardcoded zoom 1), and
+  the debug-div creation is guarded (no DOM → death still works).
+- **S21. Checkpoint player recognition** aligned with S20 (tag or
+  `nome 'player'` now save; was exact-match only).
+- **S22. Item pickup farmed every frame** when `destroyOnPickup=false`:
+  no collected flag existed, so standing on the item granted it each
+  frame (probe: quantity 3 after 3 frames). One-shot `coletado` flag
+  added. The 0-size "failsafe" that forced entity `largura/altura` to
+  32 on first update was removed (mutated persisted size every frame,
+  undoing §2's zero-size preservation), and loaded `quantidade` is
+  clamped to an integer ≥ 1 (negative values made the item
+  uncollectable because Inventory rejects them).
+- **S23. ParticleEmitter: emission backlog burst.** At the particle
+  cap the accumulator grew without bound (10s at cap = instant full
+  burst on release, probe: accumulator 9.9s, 5 particles in 1ms), and
+  `taxaEmissao <= 0` computed a non-positive interval that filled the
+  emitter instantly. The loop now drains the accumulator even at the
+  cap (discarding excess spawns) and only emits for finite positive
+  rates. `colidirComObjetos` now reads `this.entidade.engine` first
+  (was `window.engine/editor` globals, wrong scene or ReferenceError
+  headless). The textured-particle tint block (`multiply` +
+  `destination-in`) was removed: `destination-in` erases everything
+  already drawn outside the particle's rect and `save/restore` does
+  not restore the composite op — one textured particle wiped the
+  screen behind it. `reiniciar()` now clears `respingos` too, and
+  `desserializar` reloads the texture image when `texturaUrl` is
+  present (it was never recreated on load; textured emitters drew
+  circles forever).
+- **S24. ScriptComponent lifecycle holes.** (a) If `processarInput`
+  threw, the catch nulled `instance` and the next line dereferenced
+  `this.instance.atualizar` — now re-guarded. (b) No `onTriggerStay`
+  proxy existed, so user `onTriggerStay` hooks were unreachable —
+  added. (c) No `iniciar()` proxy: `Entidade.iniciar()` calls
+  `comp.iniciar()`, which ScriptComponent lacked, so script
+  `iniciar()` (StatsRPG/MorteAnimacao templates depend on it) never
+  ran in editor Play or export — added. (d) `destruir()` only nulled
+  the instance, never calling the script's `onDestroy`/`destruir`
+  cleanup (audio loops leaked) — now calls it; the instance is kept
+  (not nulled) because engine removal also fires on the editor's
+  delete-with-undo path and the same object is re-added. (e)
+  `desserializar` was the only component not unwrapping `{config}` —
+  aligned.
+- **S25. SoundComponent `stop()` killed global music unconditionally**,
+  including on `destruir()` of a music component that never played
+  (one stopped component silenced another's track). Music stop now
+  requires `this.playing`. `window` references guarded; loaded volume
+  rejects NaN.
+- **S26. Load-boundary NaN/zero losses (remaining).**
+  `CameraFollowComponent.smoothSpeed: NaN` propagated through its
+  clamp into a permanently frozen camera — finite-guarded.
+  `LightComponent` lost valid zeros on every load via `||`
+  (`raio 0 → 200`, `coneAngulo 0 → 45`, `flickerAmount 0 → 0.2`,
+  `flickerSpeed 0 → 5`) — now `!== undefined`, with a finite guard on
+  `intensidade`.
+- **S27. Serialization field loss.**
+  `UIComponent.ativo` and `InventoryComponent.ativo` were not
+  serialized (a disabled HUD/inventory resurrected on load) — now
+  persisted. `SpriteComponent` lost `framePadrao` and direct `source`
+  (source-only sprites reloaded with no image) — both persisted and
+  restored (`setSource` on load); a conditional `assetId` assignment
+  left stale ids on instance reuse — now unconditional. `Tilemap`'s
+  `bloqueado` flag persisted.
+- **S28. Reference aliasing on save/load (both directions).**
+  `dialogos`, `animacoes`, `tiles`, `elementos`, `items` (load),
+  parallax `layers` (load also mutated the caller's layer objects by
+  filling defaults) were shared by reference, so post-save edits
+  corrupted snapshots and post-load edits mutated the caller's save
+  object (probe: `saved.items[0].qtd` 1→3). Inventory's serializar
+  already deep-copied; the rest now copy in both directions.
+  `DialogueComponent.clonar()` also dropped `opacidadeFundo` (clone
+  reverted 0.33→0.8) — copied now.
+- **S29. `DialogueComponent` crashed on a dialogue without `text`**
+  (`text.split` on undefined) and skipped its `restore()`. `wrapText`
+  coerces missing text to `''`.
+- **S30. Inventory fractional quantities** (1.5 gems) were accepted;
+  `addItem`/`removeItem` now require integers.
+- **S31. Tilemap crashed per-tile without an AssetManager**
+  (`assetManager.obterAsset` on undefined). Optional chaining falls
+  into the existing placeholder branch (standalone-Engine path;
+  both in-tree hosts wire a manager).
+- **S32. Parallax clone/load image corruption.** `clonar()` JSON-copied
+  a live `Image` into `{}`; rendering then treated `{}` as an image
+  (NaN sizes, throwing `drawImage`). Clone/load now strip `image`
+  (reload via asset), load fills full layer defaults (a minimal
+  legacy layer without `speedY` produced NaN scroll and vanished),
+  rendering prefers the resolved asset over a stale cached image
+  (changing `assetId` kept drawing the old image), and a layer whose
+  asset is still loading counts as drawn (no magenta fallback box
+  behind the parallax during load, mirroring SpriteComponent).
+- **S33. UIComponent:** `entidade.selecionada` (never exists; the flag
+  is `selecionado`) made the editor selection border/mock dead at two
+  sites — fixed. `{val}`/`{max}`/`{pct}` used single `replace` (only
+  first occurrence substituted) — now `replaceAll`.
+- **S34. SpriteComponent animation advance was single-step** (max one
+  frame per update regardless of elapsed time; speed-60 at dt 0.05
+  advanced 1 frame with eternal backlog) — now advances all due
+  frames (loop wraps, non-loop clamps), with an empty-frames guard.
+  Asset swap merged animations (`{...old, ...new}`) so a previous
+  asset's animations persisted forever — a changed asset now
+  replaces. `setSource(asset.source)` no longer fires for empty
+  sources, the headless `window.editor` reference in `atualizar` is
+  guarded, and `_piscando`/`_tint` reads tolerate a detached
+  component. Serialized `animacoes` strip `_runtimeImage` (see S52).
+
+## Movement / player / generated code
+
+- **S35. Generated movement templates double-integrated position
+  (HIGH, user-visible).** Basica/Corrida/Dash/Plataforma templates did
+  `entidade.x += velocidade*dt` in `atualizar` AND `Entidade` integrates
+  velocity after components: 2× run speed, ~2× jump (probe: 40px
+  instead of 20px per 0.1s at speed 200). Direct integration removed;
+  Dash now drives via `velocidadeX/Y = direcao * velocidadeDash`
+  (checked before overwriting so the dash-end state still sees WASD
+  velocity) instead of adding position + WASD drift on top.
+- **S36. Generated Plataforma ignored its `gravidade` parameter**
+  (hardcoded 1200; the editor passes the value). The parameter is now
+  emitted into the generated constructor when finite.
+  (`alturaChao` remains unused in the generated template — see
+  found-not-fixed.)
+- **S37. Generated patrol enemy: knockback velocity never cleared**
+  (`receberDano` set `velocidadeX`; patrol moves `x` directly and never
+  cleared it, so the engine integrated the push forever) — zeroed when
+  hitstun ends. Its audio called `engine.audioManager.tocar/parar`,
+  an API that does not exist on `Engine` (all patrol sounds dead) —
+  routed through `window.AudioManager.play` with a proper loop handle;
+  walk-sound selection no longer reads `velocidadeX`, which patrol
+  never sets.
+- **S38. Generated SimuladorMorte had no input handler** (only
+  `simularMorte()`), so the debug key did nothing. Added the same
+  `processarInput` the library version has.
+- **S39. Generated melee combo-text fallback read `comp.instancia`**
+  (typo; the property is `instance`) — fallback never fired. Fixed.
+- **S40. REMOVAL: dead duplicate `gerarGenerico` in GeradorScript.**
+  Two definitions existed (~900-line platform/wall-jump template at
+  old line 1453 and a comment-only stub at old line 2366); in JS the
+  later definition wins, so the big one was unreachable dead code
+  (and contained latent undefined-variable defects if revived).
+  Deleted the dead first definition (913 lines); live behavior
+  (stub fallback for unknown movement names, shadowed templates)
+  unchanged. Verified by syntax check and the template tests.
+- **S41. Library `MovimentacaoPlataforma` was inert through `Player`.**
+  All states had empty `aoAtualizar` ("Engine cuida") but `Player`
+  never integrates velocity or gravity, and `noChao` is only set by
+  `CollisionComponent` on `Entidade` (`estavaNoChao` is assigned
+  nowhere) — probe: 10 frames of input left the player at rest with
+  `vy=-500` set but never applied, stuck outside `chao`. States now
+  integrate (`x += vx*dt`, gravity, `y += vy*dt`) with a floor at
+  `alturaChao` (base = y + altura) that sets `noChao`. Also fixed the
+  `gravidadeParam || 1000` trap converting an explicit 0 to 1000.
+- **S42. Library Dash press eaten from standstill.**
+  `parado→andando` was registered before `parado→dash`; transitions
+  take the first match, so direction+dash from idle only walked and
+  the edge-triggered dash was lost. Dash transitions now register
+  first for `parado`. Facing is also now tracked: `processarInput`
+  records the last non-zero direction, and a dash with no current
+  input uses it instead of always going down. Cooldown now ticks
+  during the dash (matching the generated version: ready
+  `cooldownDash` after dash *start*, not after its end).
+- **S43. ConfiguradorPlayer turned key parameters into NaN.** String
+  params (`teclaPulo ' '`, `teclaDash`, `teclaCorrida`) were rendered
+  as `<input type=number>` and `parseFloat`'d on apply (`' '` → NaN),
+  so jump/dash/sprint keys could never match. String params now use
+  text inputs and are applied verbatim; numbers still parse.
+- **S44. StatsRPG (library script file) accepted destructive amounts:**
+  `receberDano(NaN)` poisoned hp to NaN forever, negative damage
+  healed above max (90→138), `curar(-200)` drove hp negative without
+  the death path, `gastarMana(-10)` added mana above max,
+  `ganharXP(-50)` went negative — and `xpProximo = 0` made
+  `ganharXP` loop forever (`xp >= 0` always, threshold stays 0). All
+  five methods now require finite positive amounts (XP loop also
+  requires `xpProximo > 0`).
+- **S45. InfiniteRunnerController:** the default jump key `'Space'`
+  never matched because `Engine` stores `e.key` (`' '`); the token is
+  now mapped to `' '`. `atualizar` dereferenced `entidade.engine`
+  unguarded (headless/preview crashed the script instance) — guarded.
+  `entidade.selecionada` typo → `selecionado` (also in
+  ProceduralTerrainGenerator).
+- **S46. ProceduralTerrainGenerator:** `new Entidade('Chao')` gave
+  every chunk the same id `'Chao'` and default name (first arg is id)
+  — now unique id + real name via a per-instance counter. Pooled
+  chunks were never removed from `engine.entidades` (invisible but
+  still updated/collidable, list growing unbounded) — pooling now
+  removes via `removerEntidade` and reuse re-adds via
+  `adicionarEntidade` (pushing directly had also left
+  `chunk.engine` unset and sorting unmarked). `chunkSize <= 0` and
+  non-positive obstacle distances looped forever generating — guarded
+  breaks.
+- **S47. `Player.definirMovimentacao(null)` threw.** Now stores null
+  and skips initialization (`atualizar` already null-checks).
+
+## Runtime / player.html / shell
+
+- **S48. `js/Runtime.js` dropped SoundComponents** (registry omitted
+  `SoundComponent`; export template has it) — imported and registered.
+- **S49. Runtime scene background never applied.** It read
+  `projeto.cena.corFundo` (never written by the editor, which saves
+  `sceneConfig.backgroundColor`) and wrote it to `engine.corFundo`
+  (a property nothing reads). It now applies
+  `sceneConfig.backgroundColor` (legacy `cena.corFundo` fallback) via
+  `renderizador.definirCorFundo`, mirroring the export template.
+- **S50. Runtime `ent.iniciar()` ran before components existed.**
+  `adicionarEntidade` calls `iniciar()` first (empty component map),
+  so Sound autoplay, Dialogue auto-open, and script `iniciar()` never
+  fired in Runtime-loaded games (editor load orders these correctly).
+  `iniciar()` is now called again after components are attached
+  (first call is a no-op on the empty map). Also: `ent.id.replace`
+  crashed on id-less legacy saves (now `String(ent.id || '')`),
+  `imageSmoothing` was forced OFF whenever `config` existed
+  (`!!undefined`) — now applied only when boolean — and two scripts
+  of the same class collided on the `Script_<nome>` key and the
+  second overwrote the first in the Map (keys are now uniquified per
+  entity; test pins both instances + both `iniciar()` calls).
+- **S51. Root `player.html` factory dropped four component types**
+  silently (`Dialogue`, `KillZone`, `Checkpoint`, `Light` — no
+  default warning either). Cases added mirroring `export/index.html`,
+  unknown types warn, components are registered under their saved id
+  (a second same-class script overwrote the first, same bug as S50),
+  the classic `engine/AudioManager.js` script is loaded (Sound plays
+  were silent no-ops), asset `sons` are published to
+  `window.GameAssets` (was a TODO), `LightingSystem` is created and
+  fed `projectData.lighting` (was absent), and the empty
+  `sceneConfig.backgroundColor` block now actually applies the color.
+- **S52. REMOVAL: `js/export_template/` deleted.** Nothing referenced
+  it (the live export generates its player HTML inline in
+  `EditorPrincipal`), and it could not load a game (no data file;
+  Runtime default fetch 404s). `js/Runtime.js` itself is kept (S48–S50
+  fix it for embedding use).
+- **S53. Committed `export/index.html` resynced** with the generated
+  template: loading text and fatal-error text were English in the
+  committed copy, pt-BR in the generator. (A pinning test now guards
+  both strings; `export/bin` already matched source, re-verified.)
+- **S54. `package.json` `files` omitted `i18n/`** (and `js/`), which
+  the shipped editor requires (`index.html` links
+  `i18n/language-selector.css`, `EditorPrincipal` imports
+  `../i18n/LanguageManager.js`) — an npm tarball editor would have
+  been broken. Both added. `engines.node` raised `>=14` → `>=20.19.0`
+  (the floor Vite 7 actually requires; 14 could never install).
+- **S55. `check_build.js` could not fail.** No `process.exitCode`
+  anywhere: FAIL branches and the missing-dist catch printed but
+  exited 0 (reproduced: ENOENT with exit 0). Failures now set
+  `process.exitCode = 1` (including no-script/no-css cases), and the
+  expected base is derived from `vite.config.js` instead of a second
+  hardcoded `/lumina/` that had already drifted once (§27).
+- **S56. i18n duplicate keys.** Each language object defined some keys
+  2–3 times; JS keeps the last, hiding the rest. Worst case
+  `comp.movimentacaoPlataformaScript.ParedeEsq` rendered as
+  "Velocidade"/"Wall Left (Debug)" instead of "Parede Esquerda"/
+  "Left Wall" (a stray later copy). Duplicates removed per language
+  (pt 21 occurrences, en 44), keeping the first for `ParedeEsq`
+  (correcting the label) and the last elsewhere (preserving every
+  currently displayed string, e.g. pt `settings.title`). Key counts
+  unchanged at dedup time; two pt-BR values that were byte-identical
+  English (`sprite.available`, `tilemap.hintSource`) are translated;
+  `toolbar.play` added to both languages (518 keys) because
+  `i18n/INTEGRATION_EXAMPLE.html` referenced it and it never existed
+  (its root-relative paths are intentional — the snippet is meant to
+  be pasted into the root `index.html`). `LanguageManager.t()` used
+  truthiness, so an empty-string translation would fall through to
+  fallbacks — now `!== undefined` (latent: no empty values exist).
+- **S57. `.npmignore` `*.bak` → `*.bak*`** (aligned with `.gitignore`;
+  a `*.bak2` under a whitelisted dir would have shipped to npm).
+- **S58. Dead doc links (new ones beyond pass 1).**
+  `docs/GAME_ENGINE_COMPLETE.md` TOC items 10–16 pointed at anchors
+  the truncated English file (ends at §9) does not contain — removed
+  with an explanatory comment. `docs/PLAYER_MOVEMENT_GUIDE.md` and
+  its pt-BR twin linked `COMBAT_SYSTEM.md`/`ENEMY_AI.md`, which do
+  not exist — bullets removed with a comment (the 03/PARTICLE links
+  above them remain as documented in pass 1).
+
+## Editor
+
+- **S59. Property undo/redo was entirely dead.** `CmdChangeProperty`
+  looked entities up by string id, but all four call sites pass a
+  target *object* (`ent`, a component, the sprite, `comp.instance`),
+  so `find(e.id === objeto)` never matched: undo consumed a stack
+  step and did nothing. The command now accepts id-string (legacy) or
+  a direct target (entity/component/script instance) and resolves
+  refresh against the selection. The script-prop site also coerced
+  `dataset` old values by type (string `"5" !== 5` generated undo
+  steps for no-change edits).
+- **S60. History survived project switches.** Stacks were never
+  cleared on load/new/restore: Ctrl+Z after loading another project
+  pushed the previous project's entity into the new scene (probe
+  confirmed). `HistoryManager.clear()` added and called from
+  `aplicarProjeto` and `novoProjeto` (restore goes through
+  `aplicarProjeto`). `CmdDeleteEntity.undo` also appended at the end
+  losing hierarchy/z-order position — it now restores the recorded
+  index.
+- **S61. Component factory drift in `aplicarProjeto`.** The load
+  factory lacked `SoundComponent` and `LightComponent` (both silently
+  dropped on every project load and every Play→Stop cycle; the other
+  three reconstruction sites had them) and contained a bogus
+  `PhysicsComponent` branch (`new PhysicsComponent()` — no such class
+  exists anywhere; ReferenceError swallowed per component). Sound and
+  Light added; the dead branch removed. `aplicarProjeto` also cleared
+  both entity lists before validating (one malformed entry wiped the
+  scene and aborted the load) — per-entity try/catch now skips bad
+  entries, and an empty load deselects instead of leaving the
+  previous project's entity selected.
+- **S62. Scene replacement bypassed component cleanup.**
+  `removerEntidadeSelecionada` spliced/filtered arrays directly
+  (music kept playing, Dialogue listeners leaked, `entidade.engine`
+  not nulled — redo via history *did* clean up, inconsistent), and
+  `aplicarProjeto`/`novoProjeto`/live restore assigned empty arrays
+  the same way. All now go through `engine.removerEntidade` (S1 makes
+  this safe for undo). The HUD entity's `bloqueado = true` flag was
+  never checked by any delete path — delete now refuses blocked
+  entities.
+- **S63. `selecionarEntidade(null)` left the properties panel showing
+  the deleted entity** (panel refresh ran only for non-null; undo/
+  redo paths rely on the null call). Refresh is now unconditional
+  (`atualizarPainelPropriedades` already handled null).
+- **S64. REMOVALS: dead shadowed methods in `EditorPrincipal`.**
+  Duplicate definitions silently shadowed earlier copies: `parar`
+  (×2), `alternarModo` (×2), `salvarEstadoInicial` (JSON-string
+  snapshot vs live object form), `restaurarEstadoInicial` (a ~320-line
+  manual restore vs the live short `aplicarProjeto` delegate), and
+  `ativarFerramentaBrush` (×4 total, live one handles solidifier).
+  Deleted the earlier dead copies only (behavior identical — later
+  definitions were already the live ones); exactly one definition of
+  each remains. Edits to the dead copies previously did nothing.
+- **S65. Asset drag-drop misused the `Entidade` constructor:**
+  `new Entidade(worldPos.x, worldPos.y, asset.width, asset.height)`
+  against `constructor(id, nome, x, y)` spawned every dropped sprite
+  at (64, 64) with a float coordinate as its id (name overwritten
+  next line masked it). Now `Entidade(uniqueId, asset.nome,
+  worldPos.x, worldPos.y)` with size set after.
+- **S66. Animation format split-brain.** `criarEntidade` seeded
+  `animacoes.idle = []` (array) while the canonical shape is
+  `{frames, speed, loop}` — `animacaoCompleta()` throws on arrays and
+  advance goes NaN. Seeds are objects now. The palette→animation drop
+  handler called `.push()` on the canonical object (threw, swallowed
+  by its empty catch — drop silently no-opped): it now pushes into
+  `.frames` (array entries tolerated for legacy data).
+- **S67. Misplaced KillZone block in the script anim-drop handler**
+  referenced undeclared `tipo`/`novaEntidade`, throwing on every
+  drop (swallowed; panel never refreshed). Block deleted.
+- **S68. `_runtimeImage: {}` persisted into project files (39× in
+  each sample project).** The editor animation editor stores a live
+  `Image` on the animation object; JSON turned it into `{}` on save,
+  and reopening treated `{}` as a loaded image. Stripped in
+  `EditorAnimation.salvar()` and in `SpriteComponent.serializar()`
+  (S28 site).
+- **S69. HTML injection via names.** Asset/entity/folder names flowed
+  into `innerHTML` at several panel sites and through `EditorPrincipal.log()`
+  (e.g. delete logs print entity names) — a crafted project file with
+  HTML in a name executed script in the editor origin. `log()` now
+  escapes its message centrally; name interpolations in PainelAssets
+  (folder title, asset label), EditorAudio list, EditorParticle list,
+  and EditorAnimation's animation list are escaped.
+- **S70. Save/load robustness:** `salvarProjeto` hard-required
+  `CompressionStream` (whole save failed where unavailable) — falls
+  back to plain JSON (the loader's gzip fallback already reads it).
+  `carregarProjeto` cleared the file input only on success (a failed
+  load could not re-select the same file) — now in `finally`.
+  Live `colarEntidade` never refreshed the entity counter (added) and
+  generated script ids with a trailing space (trimmed). The hierarchy
+  drop handler parsed `JSON.parse` unguarded (dropping external text
+  threw inside the listener) — now try/caught, matching the other
+  drop handlers.
+- **S71. AssetManager global sync never deleted.** `syncGlobalAssets`
+  only added to `window.GameAssets/GameAssetsMeta`, so removed or
+  replaced audio kept playing (AudioManager reads GameAssets) and
+  `limpar()` (New Project) leaked the previous project's folders. Sync
+  now rebuilds both maps from current assets (purging stale ids) with
+  a `window` guard; `limpar()` clears folders and re-syncs.
+  `serializar()` returned live arrays including `imagem` elements
+  (saved as `"imagem": {}`) — now deep copies without the live Image;
+  `desserializar` deep-copies its input arrays.
+- **S72. Animation editor source dropdown never listed any asset.**
+  It iterated `Object.values(assetManager.assets)` (the two arrays
+  `{sprites, sons}`) and filtered `tipo 'imagem'/'spritesheet'`
+  (real type is `'sprite'`) — always empty; the matching-asset lookup
+  had the same shape bug. Both now iterate `assets.sprites`.
+  Hitbox numeric inputs wrote `NaN` for cleared fields (saved as
+  `null`) — non-finite input is now ignored (2 sites).
+- **S73. PainelAssets:** deleting a folder re-parented only sprites;
+  its audio assets kept the dead `folderId` and became permanently
+  invisible in the tree (recursive render from root). Sons are
+  re-parented now. The folder drop zone accepted only
+  `asset_sprite` while dragstart emits `asset_audio` for sounds
+  (dragging audio onto a folder silently did nothing) — both accepted.
+  Audio preview was never stopped on re-render or asset delete
+  (orphaned playback; also the upload handler fired
+  `AudioManager.play(id, 0)` and discarded the controller, leaking
+  one silent playback per upload) — preview now stops on re-render/
+  delete and the upload controller is stopped immediately.
+- **S74. TilePalette:** clicking an asset with no image crashed
+  (`currentAsset.elemento.width` on null; draw handled it, click did
+  not) — guarded. Switching assets kept the old `selectedTile`/
+  `lastClick`, drawing the previous asset's selection rect on the new
+  image and measuring Shift-clicks from stale coordinates — reset on
+  load. The grid loop bounded by the *zoomed* canvas size while
+  drawing in unscaled coordinates (truncated at zoom < 1) — now
+  bounded by image size. Big-brush (Shift) selection dropped the
+  `ceiling` flag the single-click branch sets (and had duplicated
+  `sheetWidth`/`solid` keys) — aligned.
+- **S75. EditorSpriteSheet:** frame-size inputs accepted negatives
+  (`parseInt || 32` keeps truthy negatives), making the grid loop
+  `x += w` never terminate (tab freeze) — clamped ≥ 1 like
+  EditorAnimation's slicing. `carregarImagem` polled
+  `requestAnimationFrame` until `naturalWidth > 0` with no error/timeout
+  exit (undecodable file spun forever, even after close) — bounded
+  wait with an error exit.
+- **S76. FileReader completion races (3 sites).** EditorAudio,
+  EditorAnimation, and EditorParticle read `this.selectedAsset` /
+  `animacaoSelecionada` / `templateSelecionado` *inside* `onload`;
+  switching selection or deleting during a slow read overwrote the
+  wrong asset or threw on null. Each now captures its target at
+  `change` time (PainelAssets already did this correctly).
+
+## Found, not fixed (second pass)
+
+- **`Engine` input listeners can never be removed.** Three anonymous
+  `window` listeners are registered per `Engine` with no teardown
+  method, so repeated Engine creation accumulates dead handlers.
+  Production hosts create one engine per page, which bounds the
+  growth. Fix (store bound refs + a removal method) touches the
+  constructor used by every host; left documented.
+- **`LoopJogo.definirFPS` does nothing.** It sets `intervaloFrame`,
+  which `loop` never reads; target FPS is silently ignored and no
+  in-repo caller exists. Implementing a throttle (skip frames vs
+  accumulate dt) changes physics cadence semantics — owner's call.
+- **`CameraFollowRunner` vertical/zoom semantics are ambiguous.**
+  It sets `camera.y = targetCenterY + offsetY` (player center at the
+  screen top at the default `offsetY=0`, ignoring zoom), while its
+  comments claim both "centralized" and "300px from the left edge"
+  for X. The two readings conflict; picking one changes camera
+  behavior for existing users. Left for the owner.
+- **Death-freeze contract (`ativo` on script instances).**
+  `MorteAnimacao.desabilitarMovimento` sets `instance.ativo = false`
+  expecting movement scripts to stop, but `ScriptComponent.atualizar`
+  never checks `ativo`, so the freeze depends on component order.
+  Related: the generated fade lookup searches for a `fade`-named
+  script with `ativar()`, but `DeathScreenScript` exposes
+  `onDeath`/`aoMorrer` instead, so the generated pair never finds
+  each other (the generated fallback dialog works standalone).
+  Fixing needs a resume-side contract (who re-enables on respawn) —
+  not changed.
+- **Generated Plataforma `alturaChao` parameter still unused.**
+  The template receives it from the editor but has no floor at that
+  height; ground truth is tilemap/entity collision in that context.
+  Emitting a floor clamp would fight tilemap levels. `gravidade`
+  (S36) was safe to wire; `alturaChao` is documented here instead.
+- **Speculative items from the core audit, noted not fixed:**
+  `ImageCache` can resurrect a cleared entry when a load finishes
+  after `limpar()`/`remover()` (module has no callers today);
+  `Entidade.morrer` respawn-by-name ignores the `player` tag (only
+  matters for hand-built entities with a custom name and no type);
+  the hardcoded 2000px gravity floor in `Entidade.atualizar` would
+  break levels taller than 2000px (commented as an intentional
+  fallback); a negative/NaN light radius would throw inside
+  `createRadialGradient` (now caught per-component by S3, but still
+  needs corrupt light state).
+- **Collision bounds snapshot is stale within a pass** (speculative,
+  unprobed): `verificarColisaoEntidades` captures bounds once, then
+  mutates `entidade.x/y` during resolution and reuses the snapshot
+  for later entities. Same-axis repro was masked by velocity
+  zeroing; left alone.
+- **Checkpoint/KillZone `inicializar` mutations are irreversible**
+  (Checkpoint forces `isTrigger`, KillZone rewrites entity gravity/
+  velocity and its collision's `ativo`): removing the component does
+  not restore prior entity state. May be intended permanence;
+  flagged as lifecycle asymmetry only.
+- **Melee template instant-kill fallback:** enemies without
+  `receberDano` fall through to immediate `morrer()`/`destruir()` in
+  `aplicarDano` (primary paths work). Left as designed escalation.
+- **EditorParticle preview emitter is recreated on every slider
+  `input`** (particles reset per tick — preview jitter, not
+  correctness). Left.
+- **Export fetch failures are warn-only** while success is still
+  logged (a zip with missing `bin/` files reports completion).
+  Verified mitigations today: every listed file exists on disk and
+  Vite static-copies the folders to `dist/`, so served paths resolve
+  in a normal build.
+- **Vite build still excludes `player.html` and the sample data
+  files** (`rollupOptions.input` is only `index.html`; static-copy
+  omits them), so a `dist/` deploy cannot serve the root player
+  (its `fetch('project.json')` works from the repo root, where the
+  file exists). The editor ZIP export is unaffected. Whether
+  `dist/` should host the player is a deployment decision.
+- **`.gitignore` still ignores `package-lock.json`** (Vite
+  resolution not reproducible from a fresh clone). Left as found.
+- **Pass-1 found-not-fixed items all remain** (dead `*_BROKEN/_OLD`
+  paste methods, LightingSystem camera-transform inconsistency
+  across the three call sites, SpriteComponent smoothing early
+  returns, ScriptComponent non-primitive save drop, browser-global
+  assumptions in the remaining sites, `Date.now()` id pattern
+  elsewhere, `tVar` `$&` edge, Vite `/lumina/` base, documented dead
+  README links). S12/S13 touch `LightingSystem.js` by different
+  mechanisms than the pass-1 camera item, which is unchanged.
+
+## Checked and clean (second pass)
+
+- i18n placeholder parity and key sets (518/518 after S56), all
+  live `t()`/`data-i18n` keys resolve, no `data-i18n` on
+  input/select elements (the `updateDOM` value-overwrite path has no
+  live trigger).
+- Camera conversions/transform order, LoopJogo start/stop/clamps,
+  Renderizador smoothing-after-resize, Engine lazy sort/dirty flags
+  and resource dedup, Entidade wall-blocking signs and bounds math.
+- Component camera double-subtraction: none remaining; save/restore
+  balance on normal paths everywhere except the previously
+  documented Sprite smoothing returns; Dialogue is the only
+  component registering global listeners and both exit paths remove
+  them.
+- Generated templates after S35: all 15 survive active-input +
+  death-path smoke runs headlessly (probes plus the new tests).
+- Library Basica/Corrida through `Player` (diagonal normalization,
+  sprint, transitions), InfiniteRunner gravity/apex math,
+  CameraFollowRunner dt lerp — correct as found.
+- HTML shells: no duplicate ids in index/player/export; every
+  script/link/import/fetch target resolves in-tree (the classic
+  `AudioManager.js` load is correct — the file has no ESM syntax);
+  all Vite static-copy sources and `package.json` `files` entries
+  exist (after S54); README relative links resolve except the
+  pass-1 documented set; `.github` templates valid.
+- LightingPresetManager/EditorLighting wiring (methods called all
+  exist; `window.LightComponent` is assigned before any click can
+  occur) and ParticleTemplateManager guards/serialization.
+
+## Removals disclosed (second pass)
+
+- `js/export_template/index.html` — deleted (S52, orphaned).
+- Dead first `gerarGenerico` in `movimentacao/GeradorScript.js` —
+  913 lines deleted (S40, unreachable).
+- Dead shadowed EditorPrincipal methods (`alternarModo`, `parar`,
+  `salvarEstadoInicial`, `restaurarEstadoInicial`,
+  `ativarFerramentaBrush` ×3 earlier copies) — deleted (S64,
+  unreachable; live later definitions kept).
+- ParticleEmitter textured tint `multiply`/`destination-in` block —
+  removed (S23, erased other drawing).
+- ItemComponent 0-size forced resize — removed (S22, mutated saves).
+- EditorPrincipal anim-drop KillZone block — deleted (S67, threw).
+- Duplicate translation key lines (S56), readmes/docs dead TOC and
+  dead-link bullets (S58), bogus `PhysicsComponent` factory branch
+  (S61).
+- Build artifacts from verification (`dist/`, `node_modules/`,
+  `package-lock.json`) were removed afterward, restoring the tree
+  shape found at pass start (plus the fixes and new tests below).
+
+## Unverified (plainly, second pass)
+
+- No browser run and no emulator (per brief). Editor panel fixes
+  (S59–S76) and `player.html` (S51) were verified by `node --check`,
+  headless unit tests where a harness exists (HistoryManager,
+  AssetManager), static greps for invariants (exactly one surviving
+  definition per de-duplicated method), and the Vite build — not by
+  clicking the editor. Pixel-level rendering was not eyeballed.
+- `EditorPrincipal.js` is 7,164 lines pre-pass (now ~6,650 after
+  S64); it was audited by targeted traces of the touched paths, not
+  line-by-line. The inline export template was checked against the
+  synced `export/bin/` set and the committed `export/index.html`.
+- Sample projects (`project.json`, `demo_game.json`) were not loaded
+  into a running game; serialization changes are pinned by
+  round-trip unit tests.
+
+## Verification commands (exact, second pass)
+
+```
+npm test                  # 108 pass, 0 fail (45 baseline + 63 new:
+                          #   tests/second-pass-core.test.js 43,
+                          #   tests/second-pass-movement.test.js 20)
+node --check <each .js>   # 104 files, 0 failures
+npm install && npm run build   # success (vite 7.3.8, 44 modules,
+                          #   dist ~564kB bundle), then cleaned
+node check_build.js       # PASS script / PASS css, exit 0 after build;
+                          #   exit 1 with dist missing (pinned by test)
+export/bin drift          # cmp every bin file vs source: no drift
+```
+

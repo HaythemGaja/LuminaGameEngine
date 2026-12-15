@@ -25,23 +25,42 @@ class MovimentacaoPlataforma extends Movimentacao {
 
         // Habilitar gravidade na engine se não estiver
         entidade.temGravidade = true;
-        // Se quiser usar a gravidade do parametro:
+        // Gravidade 0 explícita é válida (|| transformava em 1000)
         const gravidadeParam = this.obterParametro('gravidade');
-        entidade.gravidade = gravidadeParam || 1000;
+        const gravidade = Number.isFinite(gravidadeParam) ? gravidadeParam : 1000;
+        entidade.gravidade = gravidade;
+
+        // Chão desta classe (usada via Player, que NÃO integra velocidade
+        // nem tem CollisionComponent): plano em alturaChao, onde a base da
+        // entidade (y + altura) pousa. Sem isto a classe era inerte via
+        // Player: estados vazios e noChao nunca setado em lugar nenhum.
+        const alturaChao = this.obterParametro('alturaChao');
 
         // Inicializa variáveis
         entidade.velocidadeY = 0;
-        // entidade.noChao é gerenciado pela Engine/CollisionComponent
+        entidade.noChao = (entidade.y + (entidade.altura || 32)) >= alturaChao;
+
+        const aplicarFisica = (ent, dt) => {
+            ent.x += ent.velocidadeX * dt;
+            ent.velocidadeY += gravidade * dt;
+            ent.y += ent.velocidadeY * dt;
+            const base = ent.y + (ent.altura || 32);
+            if (base >= alturaChao) {
+                ent.y = alturaChao - (ent.altura || 32);
+                ent.velocidadeY = 0;
+                ent.noChao = true;
+            } else if (ent.velocidadeY > 0) {
+                ent.noChao = false;
+            }
+        };
 
         // Estado: No Chão
         const estadoChao = new Estado('chao', {
             aoEntrar: (ent) => {
                 ent.velocidadeY = 0;
-                // Não forçamos y ou noChao aqui, confiamos na colisão
             },
             aoAtualizar: (ent, dt) => {
-                // Apenas define velocidade para o frame, a Engine move
-                // ent.velocidadeX já é definido no processarInput
+                aplicarFisica(ent, dt);
             }
         });
 
@@ -52,17 +71,17 @@ class MovimentacaoPlataforma extends Movimentacao {
                 ent.noChao = false;
             },
             aoAtualizar: (ent, dt) => {
-                // Engine cuida da gravidade e movimento
+                aplicarFisica(ent, dt);
             }
         });
 
         // Estado: Caindo
         const estadoCaindo = new Estado('caindo', {
             aoEntrar: (ent) => {
-                // ent.noChao = false; // Engine já deve ter setado isso para entrarmos aqui
+                ent.noChao = false;
             },
             aoAtualizar: (ent, dt) => {
-                // Engine cuida da gravidade e movimento
+                aplicarFisica(ent, dt);
             }
         });
 

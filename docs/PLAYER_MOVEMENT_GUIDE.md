@@ -548,8 +548,7 @@ Now that you've created your player, learn:
 
 - **[Animations](03_animacoes.md)** - Animate the player (idle, walk, jump)
 - **[Particles](PARTICLE_SYSTEM.md)** - Add effects (dust when running)
-- **[Combat](COMBAT_SYSTEM.md)** - Implement attack and damage
-- **[Enemies](ENEMY_AI.md)** - Create enemies that follow the player
+<!-- Combat/Enemy guides do not exist in this repo (dead links removed) -->
 
 ---
 

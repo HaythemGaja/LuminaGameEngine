@@ -97,9 +97,11 @@ class CameraFollowComponent {
 
     desserializar(dados) {
         // Robustez: aceita flat ou config-wrapped
-        const cfg = dados.config || dados;
+        const cfg = (dados && dados.config) || dados || {};
 
-        this.smoothSpeed = cfg.smoothSpeed !== undefined ? cfg.smoothSpeed : 0.1;
+        // Finite guard: smoothSpeed NaN propagava pelo clamp e
+        // centralizarEm(NaN) era ignorado todo frame (câmera morta)
+        this.smoothSpeed = Number.isFinite(cfg.smoothSpeed) ? cfg.smoothSpeed : 0.1;
         this.offsetX = cfg.offsetX || 0;
         this.offsetY = cfg.offsetY || 0;
         this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;

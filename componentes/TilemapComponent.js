@@ -128,7 +128,9 @@ class TilemapComponent {
                 continue;
             }
 
-            const asset = assetManager.obterAsset(assetId);
+            // Sem AssetManager (Engine standalone/direto), cai no
+            // placeholder abaixo em vez de lançar por tile por frame.
+            const asset = assetManager?.obterAsset(assetId);
 
             if (asset && asset.imagem) {
                 // Desenhar com recorte (Source Rect)
@@ -231,9 +233,10 @@ class TilemapComponent {
         return {
             tipo: this.tipo,
             ativo: this.ativo,
+            bloqueado: this.bloqueado,
             tileSize: this.tileSize,
             scale: this.scale,
-            tiles: this.tiles // Serializa o objeto mapa direto
+            tiles: JSON.parse(JSON.stringify(this.tiles)) // cópia: snapshot não pode mudar com edição posterior
         };
     }
 
@@ -242,9 +245,10 @@ class TilemapComponent {
         // (antes, salvar sem o campo desligava o tilemap no load)
         const cfg = (dados && dados.config) || dados || {};
         this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
+        this.bloqueado = cfg.bloqueado !== undefined ? cfg.bloqueado : false;
         this.tileSize = cfg.tileSize || 32;
         this.scale = cfg.scale !== undefined ? cfg.scale : 1.0;
-        this.tiles = cfg.tiles || {};
+        this.tiles = cfg.tiles ? JSON.parse(JSON.stringify(cfg.tiles)) : {};
     }
 }
 

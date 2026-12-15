@@ -94,6 +94,9 @@
 
     <canvas id="game-canvas"></canvas>
 
+    <!-- AudioManager global (singleton classic, como no editor/export) -->
+    <script src="engine/AudioManager.js"></script>
+
     <!-- Import Engine Modules -->
     <script type="module">
         import Engine from './engine/Engine.js';
@@ -108,6 +111,11 @@
         import UIComponent from './componentes/UIComponent.js';
         import InventoryComponent from './componentes/InventoryComponent.js';
         import ItemComponent from './componentes/ItemComponent.js';
+        import DialogueComponent from './componentes/DialogueComponent.js';
+        import KillZoneComponent from './componentes/KillZoneComponent.js';
+        import CheckpointComponent from './componentes/CheckpointComponent.js';
+        import LightComponent from './componentes/LightComponent.js';
+        import LightingSystem from './sistemas/LightingSystem.js';
         import { ParticleEmitterComponent } from './componentes/ParticleEmitterComponent.js';
 
         // Setup Asset Manager Mock (Player Version)
@@ -140,7 +148,16 @@
                     }
                 }
 
-                // TODO: Carregar Sons se houver
+                // Sons: publica as sources no global que o AudioManager lê
+                // (sem isto, SoundComponent.play() retornava calado)
+                if (typeof window !== 'undefined') {
+                    if (!window.GameAssets) window.GameAssets = {};
+                    if (!window.GameAssetsMeta) window.GameAssetsMeta = {};
+                    for (const som of (this.assets.sons || [])) {
+                        if (som.source) window.GameAssets[som.id] = som.source;
+                        window.GameAssetsMeta[som.id] = { volume: som.volume !== undefined ? som.volume : 1.0 };
+                    }
+                }
 
                 await Promise.all(promises);
             }
@@ -166,6 +183,7 @@
             const engine = new Engine(canvas);
             const assetManager = new PlayerAssetManager();
             engine.assetManager = assetManager; // Injetar dependência
+            engine.lightingSystem = new LightingSystem(engine.renderizador);
 
             // Expor globalmente para scripts
             window.engine = engine;
@@ -183,11 +201,11 @@
                 }
 
                 // 2. Configurar Cena
-                if (projectData.sceneConfig) {
-                    // Configurações de cena (cor de fundo, etc)
-                    if (projectData.sceneConfig.backgroundColor) {
-                        // Isso geralmente é tratado no renderizador, mas podemos setar aqui se necessário
-                    }
+                if (projectData.sceneConfig && projectData.sceneConfig.backgroundColor) {
+                    engine.renderizador.definirCorFundo(projectData.sceneConfig.backgroundColor);
+                }
+                if (projectData.lighting && engine.lightingSystem) {
+                    engine.lightingSystem.desserializar(projectData.lighting);
                 }
 
                 // 3. Recriar Entidades (Lógica similar ao EditorPrincipal.js)
@@ -227,7 +245,13 @@
                                     case 'UIComponent': comp = new UIComponent(); break;
                                     case 'InventoryComponent': comp = new InventoryComponent(); break;
                                     case 'ItemComponent': comp = new ItemComponent(); break;
+                                    case 'DialogueComponent': comp = new DialogueComponent(); break;
+                                    case 'KillZoneComponent': comp = new KillZoneComponent(); break;
+                                    case 'CheckpointComponent': comp = new CheckpointComponent(); break;
+                                    case 'LightComponent': comp = new LightComponent(); break;
                                     case 'ParticleEmitterComponent': comp = new ParticleEmitterComponent(); break;
+                                    default:
+                                        console.warn(`[Player] Componente desconhecido ignorado: ${type}`);
                                 }
 
                                 if (comp) {
@@ -235,7 +259,9 @@
                                     if (comp.desserializar) comp.desserializar(config);
                                     else Object.assign(comp, config);
 
-                                    ent.adicionarComponente(comp);
+                                    // Chave do save (id único preserva 2º script
+                                    // da mesma classe; sem, o Map sobrescrevia)
+                                    ent.adicionarComponente(compData.id || type, comp);
                                 }
                             }
                         }

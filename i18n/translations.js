@@ -14,6 +14,7 @@ const translations = {
         'menu.export': 'Exportar',
 
         // Toolbar
+        'toolbar.play': 'Jogar',
         'toolbar.pause': 'Pausar',
         'toolbar.stop': 'Parar',
         'toolbar.grid': 'Grade',
@@ -53,7 +54,6 @@ const translations = {
         'comp.movimentacaoPlataformaScript.pitchWallSlide': 'Velocidade Som: Wall Slide',
         'comp.movimentacaoPlataformaScript.somSlide': 'Som: Slide (Deslizar)',
         'comp.movimentacaoPlataformaScript.pitchSlide': 'Velocidade Som: Slide',
-        'comp.movimentacaoPlataformaScript.ParedeEsq': 'Velocidade',
 
         // Variantes minúsculas para compatibilidade com propriedades do script
         'comp.movimentacaoPlataformaScript.velocidade': 'Velocidade',
@@ -153,7 +153,7 @@ const translations = {
         'sprite.tiledDesc': 'Repete a imagem lado a lado. Ideal para Chao/Lava.',
         'sprite.animStandard': '💡 Standard Animations (Configure depois de adicionar Asset):',
         'sprite.animConfig': 'Adicione um Asset de Sprite para configurar animações',
-        'sprite.available': 'Available Animations (Drag):',
+        'sprite.available': 'Animações Disponíveis (Arraste):',
 
         // Collision Component
         'collision.title': 'Colisor (Box Collider 2D)',
@@ -310,13 +310,6 @@ const translations = {
         'tooltip.settings': 'Configurações',
 
         // Settings Modal
-        'settings.title': 'Configurações Rápidas',
-        'settings.language': 'Idioma',
-        'settings.gridSize': 'Tamanho da Grid (px)',
-        'settings.snapToGrid': 'Snap to Grid (Imã)',
-        'settings.showGrid': 'Mostrar Grid',
-        'settings.showGizmos': 'Mostrar Gizmos (Colliders)',
-        'settings.btn.save': 'Salvar Configurações',
 
         // Checkpoint Component
         'checkpoint.title': 'Sistema de Checkpoint',
@@ -387,7 +380,7 @@ const translations = {
         'tilemap.platform': 'Plataforma',
         'tilemap.wall': 'Parede (Slide)',
         'tilemap.ground': 'Chão',
-        'tilemap.hintSource': 'Select a SpriteComponent first to serve as Tileset Source',
+        'tilemap.hintSource': 'Selecione primeiro um SpriteComponent como fonte do Tileset',
         'tilemap.hintPaint': 'Selecione um tile na imagem para pintar.',
         'tilemap.clear': 'Clear Map',
 
@@ -574,21 +567,8 @@ const translations = {
         'comp.interactionScript.jaExecutou': 'Já Executou',
 
         // Combate Melee Script
-        'comp.combateMeleeScript.combateMeleeScript': 'Combate Melee (Script)',
-        'comp.combateMeleeScript.teclaAtaque': 'Tecla de Ataque',
-        'comp.combateMeleeScript.animAttack': 'Animação de Ataque',
-        'comp.combateMeleeScript.duracaoAtaque': 'Duração do Ataque (s)',
-        'comp.combateMeleeScript.cooldownAtaque': 'Cooldown do Ataque (s)',
-        'comp.combateMeleeScript.animSlide': 'Animação de Slide',
-        'comp.combateMeleeScript.slideVelocity': 'Velocidade do Slide',
-        'comp.combateMeleeScript.slideDuration': 'Duração do Slide (s)',
         'comp.combateMeleeScript.inicioHitbox': 'Início da Hitbox (s)',
         'comp.combateMeleeScript.duracaoHitbox': 'Duração da Hitbox (s)',
-        'comp.combateMeleeScript.hitboxX': 'Hitbox X (Offset)',
-        'comp.combateMeleeScript.hitboxY': 'Hitbox Y (Offset)',
-        'comp.combateMeleeScript.hitboxW': 'Hitbox Largura',
-        'comp.combateMeleeScript.hitboxH': 'Hitbox Altura',
-        'comp.combateMeleeScript.mostrarDebugHitbox': 'Mostrar Debug Hitbox',
         'comp.combateMeleeScript.atacando': 'Atacando',
         'comp.combateMeleeScript.slideAtacando': 'Slide Atacando',
         'comp.combateMeleeScript.tempoDecorrido': 'Tempo Decorrido',
@@ -683,7 +663,6 @@ const translations = {
         'comp.movimentacaoPlataformaScript.pitchWallSlide': 'Audio Speed: Wall Slide',
         'comp.movimentacaoPlataformaScript.somSlide': 'Sound: Slide',
         'comp.movimentacaoPlataformaScript.pitchSlide': 'Audio Speed: Slide',
-        'comp.movimentacaoPlataformaScript.ParedeEsq': 'Wall Left (Debug)',
 
         // Lowercase variants
         'comp.movimentacaoPlataformaScript.velocidade': 'Speed',
@@ -721,6 +700,7 @@ const translations = {
         'menu.export': 'Export',
 
         // Toolbar
+        'toolbar.play': 'Play',
         'toolbar.pause': 'Pause',
         'toolbar.stop': 'Stop',
         'toolbar.grid': 'Grid',
@@ -954,13 +934,6 @@ const translations = {
         'prop.gravity': 'Gravity',
 
         // Settings Modal
-        'settings.title': 'Quick Settings',
-        'settings.language': 'Language',
-        'settings.gridSize': 'Grid Size (px)',
-        'settings.snapToGrid': 'Snap to Grid',
-        'settings.showGrid': 'Show Grid',
-        'settings.showGizmos': 'Show Gizmos (Colliders)',
-        'settings.btn.save': 'Save Settings',
 
         // Checkpoint Component
         'checkpoint.title': 'Checkpoint System',
@@ -1027,28 +1000,6 @@ const translations = {
         'comp.inimigoPatrulhaScript.estado': 'State',
 
         // Stats RPG
-        'comp.statsRPG.statsRPG': 'Stats RPG Script',
-        'comp.statsRPG.hpMax': 'Max HP',
-        'comp.statsRPG.hpInicial': 'Initial HP',
-        'comp.statsRPG.regeneracaoHP': 'HP Regeneration',
-        'comp.statsRPG.usarMana': 'Use Mana',
-        'comp.statsRPG.manaMax': 'Max Mana',
-        'comp.statsRPG.manaInicial': 'Initial Mana',
-        'comp.statsRPG.regeneracaoMana': 'Mana Regeneration',
-        'comp.statsRPG.usarStamina': 'Use Stamina',
-        'comp.statsRPG.staminaMax': 'Max Stamina',
-        'comp.statsRPG.staminaInicial': 'Initial Stamina',
-        'comp.statsRPG.regeneracaoStamina': 'Stamina Regeneration',
-        'comp.statsRPG.usarLevel': 'Use Level',
-        'comp.statsRPG.levelInicial': 'Initial Level',
-        'comp.statsRPG.xpInicial': 'Initial XP',
-        'comp.statsRPG.xpParaProximoLevel': 'XP To Next Level',
-        'comp.statsRPG.multiplicadorXP': 'XP Multiplier',
-        'comp.statsRPG.forca': 'Strength',
-        'comp.statsRPG.defesa': 'Defense',
-        'comp.statsRPG.velocidade': 'Speed',
-        'comp.statsRPG.inteligencia': 'Intelligence',
-        'comp.statsRPG.mostrarLogs': 'Show Logs',
 
         // DeathScreen Script
         'comp.deathScreenScript.deathScreenScript': 'Death Screen Script',
@@ -1077,21 +1028,8 @@ const translations = {
         'comp.interactionScript.jaExecutou': 'Already Executed',
 
         // Combate Melee Script
-        'comp.combateMeleeScript.combateMeleeScript': 'Melee Combat (Script)',
-        'comp.combateMeleeScript.teclaAtaque': 'Attack Key',
-        'comp.combateMeleeScript.animAttack': 'Attack Animation',
-        'comp.combateMeleeScript.duracaoAtaque': 'Attack Duration (s)',
-        'comp.combateMeleeScript.cooldownAtaque': 'Attack Cooldown (s)',
-        'comp.combateMeleeScript.animSlide': 'Slide Animation',
-        'comp.combateMeleeScript.slideVelocity': 'Slide Velocity',
-        'comp.combateMeleeScript.slideDuration': 'Slide Duration (s)',
         'comp.combateMeleeScript.inicioHitbox': 'Hitbox Start (s)',
         'comp.combateMeleeScript.duracaoHitbox': 'Hitbox Duration (s)',
-        'comp.combateMeleeScript.hitboxX': 'Hitbox X (Offset)',
-        'comp.combateMeleeScript.hitboxY': 'Hitbox Y (Offset)',
-        'comp.combateMeleeScript.hitboxW': 'Hitbox Width',
-        'comp.combateMeleeScript.hitboxH': 'Hitbox Height',
-        'comp.combateMeleeScript.mostrarDebugHitbox': 'Show Hitbox Debug',
         'comp.combateMeleeScript.atacando': 'Attacking',
         'comp.combateMeleeScript.slideAtacando': 'Slide Attacking',
         'comp.combateMeleeScript.tempoDecorrido': 'Time Elapsed',
@@ -1291,7 +1229,6 @@ const translations = {
         'settings.snapToGrid': 'Snap to Grid',
         'settings.showGrid': 'Show Grid',
         'settings.showGizmos': 'Show Gizmos (Colliders)',
-        'settings.btn.save': 'Save Settings',
 
         'settings.btn.save': 'Save Settings',
 

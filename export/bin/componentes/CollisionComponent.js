@@ -24,13 +24,20 @@ class CollisionComponent {
         this.entidade = null;
         this.colisoesAtuais = new Set();
         this.lastLog = 0;
+        this._veioDeSave = false; // true após desserializar: não auto-ajustar
     }
 
     inicializar(entidade) {
         this.entidade = entidade;
-        // Tenta ajustar tamanho inicial baseado na entidade
-        if (this.largura === 32 && entidade.largura) this.largura = entidade.largura;
-        if (this.altura === 32 && entidade.altura) this.altura = entidade.altura;
+        // Tenta ajustar tamanho inicial baseado na entidade — SOMENTE para
+        // componentes recém-criados. Vindos de save, o tamanho salvo (ex.:
+        // 32 explícito numa entidade 64) era sobrescrito em todo load do
+        // editor, que desserializa antes de adicionar (a exportação fazia
+        // a ordem inversa e mantinha o valor: divergência editor≠player).
+        if (!this._veioDeSave) {
+            if (this.largura === 32 && entidade.largura) this.largura = entidade.largura;
+            if (this.altura === 32 && entidade.altura) this.altura = entidade.altura;
+        }
     }
 
     /**
@@ -151,6 +158,8 @@ class CollisionComponent {
                     }
 
                     if (isSolid) {
+                        // O 4º argumento (tile) era descartado: o dispatcher
+                        // só aceitava 3 parâmetros e o handler nunca o via.
                         this.dispararEvento(entidade, 'MapCollision', tilemapEnt, { x: c, y: r });
 
                         // Resolução Física Simples (AABB vs AABB estático)
@@ -341,15 +350,23 @@ class CollisionComponent {
 
             if (overlap) {
                 // DISPATCH EVENTS (Physics Engine Hook)
-                if (this.isTrigger || entidade.isTrigger) { // Se um deles é trigger, é Trigger Event
+                // A classificação usa o CollisionComponent DA OUTRA entidade:
+                // entidade.isTrigger não existe em Entidade, então uma zona
+                // trigger sólida virava onCollisionEnter (todo frame) a
+                // bloqueava o jogador, além do onTriggerEnter correto.
+                const outroCol = outraEntidade.obterComponente('CollisionComponent');
+                const ehTrigger = this.isTrigger || !!(outroCol && outroCol.isTrigger);
+
+                if (ehTrigger) {
                     this.dispararEvento(entidade, 'onTriggerEnter', outraEntidade);
-                    // Opcional: Disparar também no outro
                 } else {
                     this.dispararEvento(entidade, 'onCollisionEnter', outraEntidade);
                 }
 
-                // Se for Trigger, NÃO faz resolução física
-                if (this.isTrigger) return;
+                // Trigger (meu ou do outro): NÃO faz resolução física com
+                // ESTA entidade — mas continua verificando as demais
+                // (o return antigo abortava a varredura inteira).
+                if (ehTrigger) continue;
 
                 const entLeft = bounds.x;
                 const entRight = bounds.x + bounds.w;
@@ -410,7 +427,8 @@ class CollisionComponent {
         const triggers = entidade.engine.entidades.filter(e => {
             if (e === entidade) return false;
             const col = e.obterComponente('CollisionComponent');
-            return col && col.isTrigger;
+            // ativo=false desliga o trigger de verdade (antes disparava igual)
+            return col && col.isTrigger && col.ativo !== false;
         });
 
         const bounds = this.obterLimitesAbsolutos(entidade);
@@ -438,13 +456,15 @@ class CollisionComponent {
                     // Avisa a entidade que entrou no trigger
                     this.dispararEvento(entidade, 'onTriggerEnter', triggerEnt);
                 } else {
-                    // Se JÁ estava, é STAY (Opcional)
-                    if (entidade.obterComponente('ScriptComponent')) {
-                        // Otimização: Só disparar se houver listeners interessados? 
-                        // Por simplicidade, vamos disparar, mas scripts costumam não implementar Stay.
-                        this.dispararEvento(triggerEnt, 'onTriggerStay', entidade);
-                        this.dispararEvento(entidade, 'onTriggerStay', triggerEnt);
-                    }
+                    // Se JÁ estava, é STAY. Sem gate pelo lado que se move:
+                    // o gate antigo (obterComponente('ScriptComponent') do
+                    // mover) nunca era verdade em jogos carregados, porque
+                    // os loaders registram scripts sob chaves únicas
+                    // (Script_Nome/script_123), não sob 'ScriptComponent' —
+                    // e o stay do TRIGGER dependia do script do mover.
+                    // dispararEvento já é no-op sem handler nas duas pontas.
+                    this.dispararEvento(triggerEnt, 'onTriggerStay', entidade);
+                    this.dispararEvento(entidade, 'onTriggerStay', triggerEnt);
                 }
             }
         }
@@ -466,17 +486,18 @@ class CollisionComponent {
     }
 
     /* Helper Event Dispatcher */
-    dispararEvento(entidadeAlvo, nomeEvento, param) {
+    dispararEvento(entidadeAlvo, nomeEvento, param, extra) {
         // Itera sobre scripts para chamar o callback
+        // (extra: 2º argumento opcional — ex.: coordenadas do tile em MapCollision)
         entidadeAlvo.componentes.forEach(comp => {
             // Verifica se é ScriptComponent E se tem o método do evento
             // (else-if: ScriptComponent já expõe onTriggerEnter/onCollisionEnter
             // como proxy; sem o else, o hook do script disparava duas vezes)
             if (comp.tipo === 'ScriptComponent' && comp[nomeEvento]) {
-                comp[nomeEvento](param);
+                comp[nomeEvento](param, extra);
             } else if (comp[nomeEvento] && typeof comp[nomeEvento] === 'function') {
                 // Suporte genérico para componentes nativos (CheckpointComponent, KillZoneComponent...)
-                comp[nomeEvento](param);
+                comp[nomeEvento](param, extra);
             }
         });
     }
@@ -630,6 +651,7 @@ class CollisionComponent {
     desserializar(dados) {
         // Robustez: aceita flat ou config-wrapped
         const cfg = dados.config || dados;
+        this._veioDeSave = true; // inicializar não auto-ajusta tamanho salvo
 
         if (cfg.ativo !== undefined) this.ativo = cfg.ativo;
         if (cfg.offsetX !== undefined) this.offsetX = cfg.offsetX;

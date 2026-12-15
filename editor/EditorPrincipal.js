@@ -292,9 +292,16 @@ class EditorPrincipal {
                         if (asset) {
                             const worldPos = this.camera.telaParaMundo(e.offsetX, e.offsetY);
 
-                            // Create Entity (Sprite)
-                            const novaEnt = new Entidade(worldPos.x, worldPos.y, asset.width || 64, asset.height || 64);
-                            novaEnt.nome = asset.nome || 'Nova Entidade';
+                            // Create Entity (Sprite) — Entidade(id, nome, x, y):
+                            // antes passava (x, y, w, h) e a entidade nascia em
+                            // (64,64) com id=x (float) independente do drop.
+                            const novaEnt = new Entidade(
+                                'ent_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+                                asset.nome || 'Nova Entidade',
+                                worldPos.x, worldPos.y
+                            );
+                            novaEnt.largura = asset.width || asset.larguraFrame || 64;
+                            novaEnt.altura = asset.height || asset.alturaFrame || 64;
 
                             // Add Sprite Component
                             const sprite = new SpriteComponent();
@@ -732,14 +739,29 @@ class EditorPrincipal {
 
         // 3. Carregar Entidades
         if (dados.entidades) {
+            // Troca de cena: libera os componentes antigos (sons/listeners)
+            // em vez de descartar o array, e zera o histórico — sem isto,
+            // Ctrl+Z/Y ressuscitava entidades do projeto anterior.
+            for (const entAntiga of [...this.engine.entidades]) {
+                this.engine.removerEntidade(entAntiga);
+            }
+            if (this.history) this.history.clear();
             this.entidades = [];
-            this.engine.entidades = []; // Limpa engine
             this.sceneConfig = dados.sceneConfig || { backgroundColor: '#0a0a15' };
             // Resetar ID count
             Entidade.contadorId = 0;
 
             dados.entidades.forEach(dado => {
-                const ent = Entidade.desserializar(dado);
+                // Uma entrada malformada não pode abortar o load inteiro
+                // (a cena já foi limpa acima): pula e segue.
+                let ent;
+                try {
+                    ent = Entidade.desserializar(dado);
+                } catch (errEnt) {
+                    console.error('Erro ao carregar entidade (ignorada):', dado, errEnt);
+                    return;
+                }
+                if (!ent) return;
 
                 // CRÍTICO: Recriar componentes manualmente (Importante para carregar projeto externo)
                 if (dado.componentes) {
@@ -761,7 +783,10 @@ class EditorPrincipal {
                             // Factory de componentes
                             if (dadosComp.tipo === 'SpriteComponent') componente = new SpriteComponent();
                             else if (dadosComp.tipo === 'CollisionComponent') componente = new CollisionComponent();
-                            else if (dadosComp.tipo === 'PhysicsComponent') componente = new PhysicsComponent();
+                            // (PhysicsComponent não existe no projeto: a branch
+                            // lançava ReferenceError e o componente sumia calado)
+                            else if (dadosComp.tipo === 'SoundComponent') componente = new SoundComponent();
+                            else if (dadosComp.tipo === 'LightComponent') componente = new LightComponent();
                             else if (dadosComp.tipo === 'ScriptComponent') componente = new ScriptComponent();
                             else if (dadosComp.tipo === 'TilemapComponent') componente = new TilemapComponent();
                             else if (dadosComp.tipo === 'CameraFollowComponent') componente = new CameraFollowComponent();
@@ -804,9 +829,12 @@ class EditorPrincipal {
                 this.engine.adicionarEntidade(ent);
             });
 
-            // 4. Selecionar primeira entidade
+            // 4. Selecionar primeira entidade (ou nenhuma, se vazia —
+            // antes a seleção do projeto anterior ficava pendurada)
             if (this.entidades.length > 0) {
                 this.selecionarEntidade(this.entidades[0]);
+            } else {
+                this.selecionarEntidade(null);
             }
 
             // 5. Configurar Cena
@@ -932,17 +960,20 @@ class EditorPrincipal {
             const novoAsset = this.assetManager.criarSpriteAsset(nomeAsset, 'animacao');
 
             if (novoAsset) {
-                // Setup de animações padrão
-                novoAsset.animacoes['idle'] = [];
-                novoAsset.animacoes['walk'] = [];
+                // Setup de animações padrão — formato canônico é OBJETO
+                // {frames, speed, loop} (SpriteComponent); arrays faziam
+                // animacaoCompleta() lançar e o avanço virar NaN.
+                const novaAnim = () => ({ frames: [], speed: 10, loop: true });
+                novoAsset.animacoes['idle'] = novaAnim();
+                novoAsset.animacoes['walk'] = novaAnim();
 
                 if (tipo === 'player') {
-                    novoAsset.animacoes['run'] = [];
-                    novoAsset.animacoes['jump'] = [];
-                    novoAsset.animacoes['fall'] = [];
+                    novoAsset.animacoes['run'] = novaAnim();
+                    novoAsset.animacoes['jump'] = novaAnim();
+                    novoAsset.animacoes['fall'] = novaAnim();
                 } else {
                     // NPC pode ter attack ou outros
-                    novoAsset.animacoes['attack'] = [];
+                    novoAsset.animacoes['attack'] = novaAnim();
                 }
 
                 // Vincula ao componente de sprite
@@ -985,8 +1016,10 @@ class EditorPrincipal {
         this.entidadeSelecionada = entidade;
         if (entidade) {
             entidade.selecionado = true;
-            this.atualizarPainelPropriedades();
         }
+        // Sempre atualiza o painel: com null, ele mostrava a entidade
+        // anterior (ex.: undo de criação / delete via histórico)
+        this.atualizarPainelPropriedades();
 
         this.atualizarHierarquia();
     }
@@ -997,6 +1030,13 @@ class EditorPrincipal {
     removerEntidadeSelecionada() {
         if (!this.entidadeSelecionada) return;
 
+        // Entidade bloqueada (ex.: HUD global) não pode ser deletada —
+        // a flag existia mas nenhum caminho a checava.
+        if (this.entidadeSelecionada.bloqueado) {
+            this.log('Entidade bloqueada não pode ser removida: ' + this.entidadeSelecionada.nome, 'warning');
+            return;
+        }
+
         // UNDO: Register Delete Command (Before actual deletion)
         const cmd = new CmdDeleteEntity(this.entidadeSelecionada);
         this.history.execute(cmd);
@@ -1004,7 +1044,9 @@ class EditorPrincipal {
         const index = this.entidades.indexOf(this.entidadeSelecionada);
         if (index > -1) {
             this.entidades.splice(index, 1);
-            this.engine.entidades = this.engine.entidades.filter(e => e !== this.entidadeSelecionada);
+            // Via engine (não filtro de array): roda destruir() dos
+            // componentes — música parava, listeners de diálogo vazavam.
+            this.engine.removerEntidade(this.entidadeSelecionada);
 
             this.log('Entidade removida: ' + this.entidadeSelecionada.nome, 'info');
 
@@ -1172,18 +1214,6 @@ class EditorPrincipal {
         }
     }
 
-    ativarFerramentaBrush(tileData) {
-        this.tileData = tileData;
-        this.definirFerramenta('brush');
-        this.log('Pincel: Tile selecionado (' + tileData.x + ',' + tileData.y + ')', 'info');
-    }
-
-    ativarFerramentaBrush(tileData) {
-        this.tileData = tileData;
-        this.definirFerramenta('brush');
-        this.log('Pincel: Tile selecionado (' + tileData.x + ',' + tileData.y + ')', 'info');
-    }
-
     /**
      * Define a ferramenta ativa
      */
@@ -1209,173 +1239,6 @@ class EditorPrincipal {
         }
 
         this.log('Ferramenta: ' + ferramenta, 'info');
-    }
-
-    /**
-     * Ativa a ferramenta Brush com os dados do tile selecionado
-     */
-    ativarFerramentaBrush(tileData) {
-        this.tileData = tileData;
-        this.definirFerramenta('brush');
-        this.log('Pincel ativado: Tile selecionado', 'info');
-    }
-
-    /**
-     * Alterna entre modo de edição e modo de teste
-     */
-    alternarModo() {
-        this.modoEdicao = !this.modoEdicao;
-
-        const btnPlay = document.getElementById('btn-play');
-        const btnPause = document.getElementById('btn-pause');
-        const btnStop = document.getElementById('btn-stop');
-        const modoAtual = document.getElementById('modo-atual');
-
-        if (this.modoEdicao) {
-            // -- VOLTANDO PARA MODO EDIÇÃO (STOP) --
-            btnPlay?.classList.remove('hidden');
-            btnPause?.classList.add('hidden');
-            btnStop?.classList.add('hidden');
-            if (modoAtual) modoAtual.textContent = 'Edição';
-
-            // Re-exibir barra de status
-            if (this.statusBarRef) {
-                this.statusBarRef.style.display = this.statusBarRef.dataset.originalDisplay || '';
-            } else {
-                // Fallback se não tiver ref guardada
-                const contador = document.getElementById('entidades-count');
-                if (contador) {
-                    let current = contador.parentElement;
-                    while (current && current.tagName !== 'BODY') {
-                        if (current.style.display === 'none') {
-                            const style = window.getComputedStyle(current);
-                            if (style.position === 'fixed' || style.position === 'absolute') {
-                                current.style.display = ''; // Força mostrar
-                                break;
-                            }
-                        }
-                        current = current.parentElement;
-                    }
-                }
-            }
-
-            this.engine.simulado = false; // Pausa física
-
-            // Restaurar estado inicial
-            if (this.estadoInicial) {
-                this.restaurarEstadoInicial();
-            }
-
-            this.log('Modo de edição restaurado', 'info');
-
-            // Sair de tela cheia se estiver
-            if (document.fullscreenElement) {
-                document.exitFullscreen().catch(err => console.warn(err));
-            }
-        } else {
-            // -- INDO PARA MODO TESTE (PLAY) --
-
-            // Esconder barra de status (Estratégia Sniper: Busca por posição e conteúdo)
-            const allElements = document.querySelectorAll('div');
-            let statusBarFound = null;
-
-            // Tentativa 1: Busca simples por ID conhecido e sobe a hierarquia
-            const contador = document.getElementById('entidades-count');
-            if (contador) {
-                // Tenta achar o container fixo pai
-                let current = contador.parentElement;
-                while (current && current.tagName !== 'BODY') {
-                    const style = window.getComputedStyle(current);
-                    if (style.position === 'fixed' || style.position === 'absolute' || current.classList.contains('status-bar')) {
-                        statusBarFound = current;
-                        break;
-                    }
-                    current = current.parentElement;
-                }
-            }
-
-            // Tentativa 2: Se falhar, busca por características visuais (Backup garantido)
-            if (!statusBarFound) {
-                statusBarFound = Array.from(allElements).find(el => {
-                    if (!el.textContent.includes('FPS') || !el.textContent.includes('Entidades')) return false;
-                    const style = window.getComputedStyle(el);
-                    return (style.position === 'fixed' || style.position === 'absolute')
-                        && (parseInt(style.top) < 100 || style.top === 'auto') // Topo
-                        && (parseInt(style.left) < 100 || style.left === 'auto'); // Esquerda
-                });
-            }
-
-            // Esconder se achou
-            if (statusBarFound) {
-                if (!statusBarFound.dataset.originalDisplay) {
-                    statusBarFound.dataset.originalDisplay = statusBarFound.style.display || '';
-                }
-                statusBarFound.style.display = 'none';
-                this.statusBarRef = statusBarFound; // Guardar referência para restaurar rápido
-            }
-
-            // Salvar estado inicial ANTES de começar a física
-            this.salvarEstadoInicial();
-
-            // Aplicar Zoom configurado para o Jogo
-            if (this.camera) {
-                this.camera.zoom = this.config.gameScale || 1.0;
-
-                // Auto-Focus no Player se existir
-                const player = this.entidades.find(e => e.nome.includes('Player'));
-                if (player) {
-                    const centro = player.obterCentro();
-
-                    // Força a câmera a centralizar IMEDIATAMENTE
-                    if (this.camera.centralizarEm) {
-                        this.camera.centralizarEm(centro.x, centro.y);
-                    }
-                }
-            }
-
-            btnPlay?.classList.add('hidden');
-            btnPause?.classList.remove('hidden');
-            btnStop?.classList.remove('hidden');
-            if (modoAtual) modoAtual.textContent = 'Teste';
-
-            this.engine.simulado = true; // Inicia física
-
-            // FORÇAR INVENTÁRIO FECHADO ao iniciar Play Mode
-            const invEntidade = this.entidades.find(e => e.nome === 'Invetory' || e.nome === 'Inventory');
-            if (invEntidade) {
-                invEntidade.visivel = true;  // Entidade SEMPRE visível (é container)
-                const ui = invEntidade.obterComponente('UIComponent');
-                if (ui) {
-                    ui.ativo = false;  // UI desativada = não renderiza
-                    ui.elementos = ui.elementos.filter(el => el.id !== '__inventory_overlay__');  // Remove overlay
-                }
-                console.log('[EditorPrincipal] Inventário iniciado FECHADO no Play Mode');
-            }
-
-            // Inicializar entidades (Scripts, Sons, etc)
-            this.engine.entidades.forEach(ent => {
-                if (ent.iniciar) ent.iniciar();
-            });
-
-            // FIX: Resetar timer do loop para evitar "salto" de deltaTime causado pelo tempo de inicialização (IO/Audio)
-            // Isso previne que a física (gravidade) faça o player atravessar o chão no primeiro frame.
-            if (this.engine.loopJogo) {
-                this.engine.loopJogo.tempoAnterior = performance.now();
-            }
-
-            this.log('Modo de teste ativado - execute o jogo!', 'success');
-
-            // Focar o canvas para capturar teclado imediatamente
-            this.canvas.focus();
-
-            // Tenta entrar em tela cheia para imersão total (solicitado pelo usuário)
-            const container = this.canvas.parentElement;
-            if (container.requestFullscreen) {
-                container.requestFullscreen().catch(err => {
-                    console.warn('Erro ao tentar tela cheia: ' + err.message);
-                });
-            }
-        }
     }
 
     /**
@@ -1409,15 +1272,6 @@ class EditorPrincipal {
         }
 
         this.log(this.engine.simulado ? 'Jogo resumido' : 'Jogo pausado', 'info');
-    }
-
-    /**
-     * Para o jogo e volta ao modo de edição
-     */
-    parar() {
-        if (!this.modoEdicao) {
-            this.alternarModo();
-        }
     }
 
     /**
@@ -2096,7 +1950,13 @@ class EditorPrincipal {
         item.addEventListener('drop', (e) => {
             e.preventDefault();
             item.classList.remove('drag-over');
-            const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+            // Texto externo arrastado não é JSON nosso: ignora em vez de lançar
+            let data;
+            try {
+                data = JSON.parse(e.dataTransfer.getData('text/plain'));
+            } catch (err) {
+                return;
+            }
             this.processarDrop(data, id, tipo);
         });
     }
@@ -4092,11 +3952,14 @@ class EditorPrincipal {
 
                 const comp = ent.obterComponente(scriptId);
 
-                if (comp) {
-                    const oldVal = input.dataset.undoVal;
+                if (comp && comp.instance) {
+                    // dataset guarda string: coagir pelo tipo, senão
+                    // "5" !== 5 gerava passo de undo mesmo sem mudança
+                    let oldVal = input.dataset.undoVal;
+                    if (type === 'number') oldVal = parseFloat(oldVal);
+                    else if (type === 'boolean') oldVal = (oldVal === 'true');
                     if (oldVal !== valor) {
-                        // Script values are on .instance, but CmdChangeProperty expects target[prop]
-                        // We pass comp.instance as target
+                        // Alvo é comp.instance (forma objeto do CmdChangeProperty)
                         this.history.execute(new CmdChangeProperty(comp.instance, propName, oldVal, valor));
                     }
                 }
@@ -4324,16 +4187,9 @@ class EditorPrincipal {
                         const scriptComp = ent.obterComponente(scriptId);
                         if (scriptComp && scriptComp.instance) {
                             scriptComp.instance[propName] = data.animName;
-                            if (tipo === 'KillZoneComponent') {
-                                novaEntidade.adicionarComponente(new KillZoneComponent(novaEntidade));
-                                // Auto-add Collision Trigger
-                                const col = new CollisionComponent();
-                                col.isTrigger = true;
-                                col.largura = novaEntidade.largura;
-                                col.altura = novaEntidade.altura;
-                                novaEntidade.adicionarComponente(col);
-                                this.log('Area de Morte adicionada (com Trigger)', 'success');
-                            }
+                            // (Removido bloco KillZone que estava infiltrado
+                            // aqui: referenciava `tipo`/`novaEntidade` fora de
+                            // escopo e lançava ReferenceError a cada drop)
 
                             this.atualizarPainelPropriedades();
                         }
@@ -4357,7 +4213,12 @@ class EditorPrincipal {
                     const animName = zone.dataset.anim;
                     const asset = this.assetManager.obterAsset(assetId);
                     if (asset && asset.animacoes && asset.animacoes[animName] && data.type === 'tile') {
-                        asset.animacoes[animName].push({ x: data.x, y: data.y, w: data.w, h: data.h, duration: 100, sheetWidth: data.sheetWidth });
+                        // Formato canônico é {frames:[...]}; push direto no
+                        // objeto lançava (engolido pelo catch) e o drop sumia.
+                        const entrada = asset.animacoes[animName];
+                        const frame = { x: data.x, y: data.y, w: data.w, h: data.h, duration: 100, sheetWidth: data.sheetWidth };
+                        if (Array.isArray(entrada)) entrada.push(frame); // legado: animação em array puro
+                        else entrada.frames.push(frame);
                         this.atualizarPainelPropriedades();
                     }
                 } catch (err) { }
@@ -5546,9 +5407,15 @@ class EditorPrincipal {
      */
     novoProjeto(confirmar = true) {
         if (!confirmar || confirm('⚠️ Atenção: Todo o trabalho não salvo será perdido. Deseja criar um novo projeto?')) {
+            // Libera componentes da cena atual e zera o histórico
+            // (sem isto, sons/listeners vazavam e Ctrl+Z ressuscitava
+            // entidades do projeto anterior no projeto novo)
+            for (const entAntiga of [...this.engine.entidades]) {
+                this.engine.removerEntidade(entAntiga);
+            }
+            if (this.history) this.history.clear();
             // Limpar dados
             this.entidades = [];
-            this.engine.entidades = []; // Limpa engine
             this.entidadeSelecionada = null;
             this.pastas = [];
 
@@ -5597,11 +5464,18 @@ class EditorPrincipal {
 
             const jsonString = JSON.stringify(projeto);
 
-            // COMPRESSÃO GZIP
-            const stream = new Blob([jsonString], { type: 'application/json' }).stream();
-            const compressedReadableStream = stream.pipeThrough(new CompressionStream('gzip'));
-            const compressedResponse = await new Response(compressedReadableStream);
-            const blob = await compressedResponse.blob();
+            // COMPRESSÃO GZIP (com fallback: sem CompressionStream o save
+            // inteiro falhava antes; JSON puro carrega pelo fallback do loader)
+            let blob;
+            if (typeof CompressionStream !== 'undefined') {
+                const stream = new Blob([jsonString], { type: 'application/json' }).stream();
+                const compressedReadableStream = stream.pipeThrough(new CompressionStream('gzip'));
+                const compressedResponse = await new Response(compressedReadableStream);
+                blob = await compressedResponse.blob();
+            } else {
+                blob = new Blob([jsonString], { type: 'application/json' });
+                this.log('CompressionStream indisponível: salvando JSON sem compactação.', 'warning');
+            }
 
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -5627,350 +5501,6 @@ class EditorPrincipal {
             this.engine.renderizador.definirCorFundo(this.sceneConfig.backgroundColor);
         }
         this.renderizar();
-    }
-
-    /**
-     * Salva o estado atual das entidades para restauração posterior
-     */
-    salvarEstadoInicial() {
-        // Salva entidades e a estrutura de pastas
-        const dados = this.entidades.map(e => e.serializar());
-
-        const estadoCompleto = {
-            entidades: dados,
-            pastas: this.pastas,
-            assets: this.assetManager ? this.assetManager.serializar() : null,
-            sceneConfig: this.sceneConfig
-        };
-        this.estadoInicial = JSON.stringify(estadoCompleto);
-    }
-
-    /**
-     * Restaura o estado inicial do jogo (Saved State)
-     */
-    restaurarEstadoInicial() {
-        if (!this.estadoInicial) return;
-
-        console.log('Restaurando estado inicial...');
-        let snapshot;
-        try {
-            snapshot = JSON.parse(this.estadoInicial);
-        } catch (e) { return; }
-
-        const dadosEntidades = snapshot.entidades || [];
-
-        // Restaurar pastas
-        if (snapshot.pastas) {
-            this.pastas = snapshot.pastas;
-            // FIX: Ensure folders are closed even when restoring state (Play -> Edit)
-            this.pastas.forEach(p => p.aberta = false);
-        }
-
-        // Restaurar Scene Config (Background color etc)
-        if (snapshot.sceneConfig) {
-            this.sceneConfig = snapshot.sceneConfig;
-            this.aplicarSceneConfig();
-        }
-
-        // Restaurar Assets
-        if (snapshot.assets && this.assetManager) {
-            this.assetManager.desserializar(snapshot.assets);
-            if (this.painelAssets) this.painelAssets.atualizar();
-        }
-
-        // Limpar entidades atuais (Com Cleanup de Componentes)
-        this.entidades.forEach(ent => {
-            // Chama onDestroy de cada componente se existir
-            if (ent.componentes) {
-                ent.componentes.forEach(comp => {
-                    // Componente padrão
-                    if (typeof comp.onDestroy === 'function') {
-                        try { comp.onDestroy(); } catch (e) { console.error('Error on Destroy:', e); }
-                    }
-                    // Script Instance
-                    if (comp.instance && typeof comp.instance.onDestroy === 'function') {
-                        try { comp.instance.onDestroy(); } catch (e) { console.error('Error on Script Destroy:', e); }
-                    }
-                });
-            }
-        });
-
-        this.entidades = [];
-        this.engine.entidades = [];
-        this.entidadeSelecionada = null;
-
-        // Recriar entidades E COMPONENTES
-        for (const dado of dadosEntidades) {
-            const entidade = Entidade.desserializar(dado);
-
-            // CRÍTICO: Recriar componentes manualmente (Entidade.desserializar não cria componentes)
-            if (dado.componentes) {
-                // Suporte para Array (legacy/novo) ou Objeto (mapa por tipo, usado em alguns saves)
-                const listaComponentes = Array.isArray(dado.componentes)
-                    ? dado.componentes
-                    : Object.values(dado.componentes);
-
-                for (const dadosComp of listaComponentes) {
-                    let componente = null;
-
-                    try {
-                        // Criar componente baseado no tipo
-                        if (dadosComp.tipo === 'SpriteComponent') {
-                            componente = new SpriteComponent();
-                        } else if (dadosComp.tipo === 'CollisionComponent') {
-                            componente = new CollisionComponent();
-                        } else if (dadosComp.tipo === 'ScriptComponent') {
-                            componente = new ScriptComponent();
-                        } else if (dadosComp.tipo === 'TilemapComponent') {
-                            componente = new TilemapComponent();
-                        } else if (dadosComp.tipo === 'CameraFollowComponent') {
-                            componente = new CameraFollowComponent();
-                        } else if (dadosComp.tipo === 'ParallaxComponent') {
-                            componente = new ParallaxComponent();
-                        } else if (dadosComp.tipo === 'DialogueComponent') {
-                            componente = new DialogueComponent();
-                        } else if (dadosComp.tipo === 'KillZoneComponent') {
-                            componente = new KillZoneComponent();
-                        } else if (dadosComp.tipo === 'CheckpointComponent') {
-                            componente = new CheckpointComponent();
-                        } else if (dadosComp.tipo === 'ParticleEmitterComponent') {
-                            componente = new ParticleEmitterComponent();
-                        } else if (dadosComp.tipo === 'UIComponent') {
-                            componente = new UIComponent();
-                        } else if (dadosComp.tipo === 'InventoryComponent') {
-                            componente = new InventoryComponent();
-                        } else if (dadosComp.tipo === 'ItemComponent') {
-                            componente = new ItemComponent();
-                        } else if (dadosComp.tipo === 'SoundComponent') {
-                            componente = new SoundComponent();
-                        }
-
-                        // Deserializar dados do componente se possível
-                        if (componente) {
-                            const dadosConfig = dadosComp.config || dadosComp;
-
-                            if (componente.desserializar && dadosConfig) {
-                                componente.desserializar(dadosConfig);
-                            } else if (dadosComp.config) {
-                                Object.assign(componente, dadosComp.config);
-                            } else {
-                                Object.assign(componente, dadosComp);
-                            }
-
-                            // Se for ScriptComponent, usa o ID salvo como chave para permitir múltiplos scripts
-                            if (componente instanceof ScriptComponent && componente.id) {
-                                // --- AUTO-PATCH (Fix Wall Slide v5.0) ---
-                                // Verifica se é o script antigo e força atualização
-                                console.log('[Auto-Patch] Checking script:', componente.scriptName);
-                                if (componente.scriptName === 'MovimentacaoPlataformaScript' ||
-                                    componente.scriptName === 'MovimentacaoAvancada' ||
-                                    componente.scriptName === 'StatsRPG' ||
-                                    componente.scriptName === 'SimuladorMorte' ||
-                                    componente.scriptName === 'DeathScreenScript' ||
-                                    componente.scriptName === 'RespawnScript' ||
-                                    componente.scriptName === 'CombateMeleeScript' ||
-                                    componente.scriptName === 'InventoryController' || // AUTO-PATCH ENABLED FOR INVENTORY
-                                    componente.scriptName === 'InimigoPatrulhaScript') {
-                                    const source = componente.source || '';
-                                    console.log('[Auto-Patch] Script type matched. Checking version...');
-                                    console.log('[Auto-Patch] Has v5.0.1+?', source.includes('REFACTOR-FIXED'));
-
-                                    // FORCE UPDATE para StatsRPG                                    // FORCE UPDATE
-                                    const needsUpdate = !source.includes('v5.0.1 REFACTOR-FIXED') ||
-                                        (componente.scriptName === 'StatsRPG' && !source.includes('StatsRPG v5')) ||
-                                        (componente.scriptName === 'SimuladorMorte' && !source.includes('Diagnosticando')) ||
-                                        (componente.scriptName === 'RespawnScript' && !source.includes('Respawn v7')) ||
-                                        (componente.scriptName === 'CombateMeleeScript' && !source.includes('receberDano')) || // Fix: Usa sistema de HP
-                                        (componente.scriptName === 'InventoryController' && !source.includes('InventoryController v2.0')) || // FORCE UPDATE v2.0
-                                        (componente.scriptName === 'InimigoPatrulhaScript' && !source.includes('IA Patrulha v10')); // v10 = XP Debug & Hook Fix
-
-                                    if (componente.scriptName === 'RespawnScript') {
-                                        console.log('[Auto-Patch Debug] Checking RespawnScript on', entidade.nome, 'Needs Update:', needsUpdate);
-                                    }
-
-                                    if (needsUpdate && typeof GeradorScript !== 'undefined') {
-                                        console.log(`🔄 [Auto-Patch] Atualizando ${componente.scriptName}...`);
-                                        try {
-                                            const gerador = new GeradorScript();
-
-                                            let newSource = '';
-
-                                            // Seleciona o gerador correto
-                                            if (componente.scriptName === 'StatsRPG') {
-                                                newSource = gerador.gerarScriptStatsRPG();
-                                            } else if (componente.scriptName === 'SimuladorMorte') {
-                                                newSource = gerador.gerarScriptSimuladorMorte();
-                                            } else if (componente.scriptName === 'DeathScreenScript') {
-                                                // Verifica qual o tipo de morte
-                                                newSource = gerador.gerarScriptMorte();
-                                            } else if (componente.scriptName === 'RespawnScript') {
-                                                newSource = gerador.gerarScriptRespawnInimigo(); // O nome do método é enganoso, mas gera 'class RespawnScript'
-                                            } else if (componente.scriptName === 'InimigoPatrulhaScript') {
-                                                newSource = gerador.gerarIAInimigoPatrulha({ parametros: { velocidade: 100, distancia: 200 } });
-                                            } else if (componente.scriptName === 'InventoryController') {
-                                                // --- AUTO-PATCH HARDCODED V2.4 (WORKING VERSION) ---
-                                                newSource = [
-                                                    "class InventoryController {",
-                                                    "    constructor(entidade) {",
-                                                    "        this.entidade = entidade;",
-                                                    "        this.teclaToggle = 'i';",
-                                                    "        this.aberto = false;",
-                                                    "        this.wasPressed = false;",
-                                                    "        this.corOverlay = 'rgba(0, 0, 0, 0.7)';",
-                                                    "        this.entidade.zIndex = 50000;",
-                                                    "        ",
-                                                    "        // Inicializa Inventory UI se engine já existir",
-                                                    "        if (this.entidade.engine) {",
-                                                    "            const inv = this.entidade.engine.entidades.find(e => e.nome === 'Invetory' || e.nome === 'Inventory');",
-                                                    "            if (inv) {",
-                                                    "                inv.visivel = true;  // Entidade sempre visível",
-                                                    "                inv.zIndex = 100000;",
-                                                    "                const ui = inv.obterComponente('UIComponent');",
-                                                    "                if (ui) {",
-                                                    "                    ui.ativo = false;  // Inicia DESATIVADO",
-                                                    "                    // Remove overlay inicial se houver",
-                                                    "                    ui.elementos = ui.elementos.filter(el => el.id !== '__inventory_overlay__');",
-                                                    "                    console.log('[Inventory] Constructor: UI desativada');",
-                                                    "                }",
-                                                    "            }",
-                                                    "        }",
-                                                    "    }",
-                                                    "    ",
-                                                    "    renderizar(ctx) {",
-                                                    "        if (!this.entidade.engine) return;",
-                                                    "        ",
-                                                    "        // FORÇAR FECHAMENTO no primeiro frame (ignora serialização)",
-                                                    "        if (!this._inicializado) {",
-                                                    "            this._inicializado = true;",
-                                                    "            if (this.aberto) {",
-                                                    "                this.aberto = false;  // Força fechado",
-                                                    "                const inv = this.entidade.engine.entidades.find(e => e.nome === 'Invetory' || e.nome === 'Inventory');",
-                                                    "                if (inv) {",
-                                                    "                    inv.visivel = true;  // Entidade sempre visível",
-                                                    "                    const ui = inv.obterComponente('UIComponent');",
-                                                    "                    if (ui) {",
-                                                    "                        ui.ativo = false;",
-                                                    "                        ui.elementos = ui.elementos.filter(el => el.id !== '__inventory_overlay__');",
-                                                    "                    }",
-                                                    "                }",
-                                                    "                console.log('[Inventory] Forçado para FECHADO no início');",
-                                                    "            }",
-                                                    "        }",
-                                                    "        ",
-                                                    "        const isPressed = this.entidade.engine.teclaPressionada('i') || this.entidade.engine.teclaPressionada('I');",
-                                                    "        if (isPressed && !this.wasPressed) this.toggle();",
-                                                    "        this.wasPressed = isPressed;",
-                                                    "    }",
-                                                    "    ",
-                                                    "    atualizar() {}",
-                                                    "    ",
-                                                    "    toggle() {",
-                                                    "        this.aberto = !this.aberto;",
-                                                    "        console.log('[Inventory] Estado:', this.aberto ? 'ABERTO' : 'FECHADO');",
-                                                    "        ",
-                                                    "        if (this.entidade.engine) this.entidade.engine.simulado = !this.aberto;",
-                                                    "        ",
-                                                    "        const inv = this.entidade.engine.entidades.find(e => e.nome === 'Invetory' || e.nome === 'Inventory');",
-                                                    "        console.log('[Inventory] DEBUG - Entidade encontrada?', inv ? 'SIM: ' + inv.nome : 'NÃO');",
-                                                    "        if (inv) {",
-                                                    "            inv.visivel = true;  // Entidade sempre visível",
-                                                    "            inv.zIndex = 100000;",
-                                                    "            const ui = inv.obterComponente('UIComponent');",
-                                                    "            console.log('[Inventory] DEBUG - UIComponent encontrado?', ui ? 'SIM' : 'NÃO');",
-                                                    "            if (ui) {",
-                                                    "                ui.ativo = this.aberto;",
-                                                    "                ",
-                                                    "                // Adiciona/Remove overlay como primeiro elemento",
-                                                    "                if (this.aberto) {",
-                                                    "                    // Remove overlay existente se houver",
-                                                    "                    ui.elementos = ui.elementos.filter(el => el.id !== '__inventory_overlay__');",
-                                                    "                    // Adiciona overlay no INÍCIO do array (renderiza primeiro = fica por baixo)",
-                                                    "                    ui.elementos.unshift({",
-                                                    "                        id: '__inventory_overlay__',",
-                                                    "                        tipo: 'overlay',",
-                                                    "                        cor: this.corOverlay",
-                                                    "                    });",
-                                                    "                    console.log('[Inventory] DEBUG - Overlay adicionado aos elementos');",
-                                                    "                } else {",
-                                                    "                    // Remove overlay quando fechar",
-                                                    "                    ui.elementos = ui.elementos.filter(el => el.id !== '__inventory_overlay__');",
-                                                    "                    console.log('[Inventory] DEBUG - Overlay removido');",
-                                                    "                }",
-                                                    "                ",
-                                                    "                console.log('[Inventory] DEBUG - ui.ativo setado para:', ui.ativo);",
-                                                    "                console.log('[Inventory] DEBUG - Total elementos UI:', ui.elementos.length);",
-                                                    "            }",
-                                                    "            console.log('[Inventory] Z-Index forçado para:', inv.zIndex);",
-                                                    "        } else {",
-                                                    "            console.error('[Inventory] ERRO - Entidade Inventory/Invetory não encontrada!');",
-                                                    "            console.log('[Inventory] DEBUG - Entidades disponíveis:', this.entidade.engine.entidades.map(e => e.nome));",
-                                                    "        }",
-                                                    "    }",
-                                                    "}"
-                                                ].join('\n');
-                                            } else if (componente.scriptName === 'CombateMeleeScript') {
-                                                newSource = gerador.gerarScriptAtaqueMelee();
-                                            } else {
-                                                // Default (MovimentacaoPlataforma)
-                                                const infoSimulado = {
-                                                    nome: 'MovimentacaoPlataformaScript',
-                                                    descricao: 'Script Movimentação Plataforma (Patched v5.0)',
-                                                    estados: ['idle', 'walk', 'jump', 'fall', 'wallSlide'],
-                                                    parametros: {
-                                                        velocidadeHorizontal: 200,
-                                                        forcaPulo: 600,
-                                                        forcaWallJump: 650,
-                                                        impulsoHorizontalWall: 300,
-                                                        velocidadeDeslizamento: 150,
-                                                        distanciaDeteccaoParede: 5
-                                                    }
-                                                };
-                                                newSource = gerador.gerarMovimentacaoPlataforma(infoSimulado);
-                                            }
-
-                                            if (newSource) {
-                                                console.log('[Auto-Patch] Generated Source Preview:', newSource.substring(0, 200));
-                                                componente.source = newSource;
-                                                console.log('✅ [Auto-Patch] Script atualizado com sucesso!');
-                                            }
-                                        } catch (e) {
-                                            console.error('❌ Falha no Auto-Patch:', e);
-                                        }
-                                    } else {
-                                        console.log('[Auto-Patch] Script já está atualizado');
-                                    }
-                                }
-
-                                // -----------------------------------------
-
-                                entidade.adicionarComponente(componente.id, componente);
-                            } else {
-                                entidade.adicionarComponente(componente);
-                            }
-                        }
-                    } catch (err) {
-                        console.warn(`Erro ao restaurar componente ${dadosComp.tipo}:`, err);
-                    }
-                }
-            }
-
-            this.entidades.push(entidade);
-            this.engine.adicionarEntidade(entidade);
-        }
-
-        this.estadoInicial = null; // Limpar snapshot
-
-        // Atualizar interface
-        this.atualizarHierarquia();
-        this.atualizarPainelPropriedades();
-        this.atualizarContadorEntidades();
-
-        // Ensure buttons update correctly if Pause was active
-        const btnPause = document.getElementById('btn-pause');
-        if (btnPause) {
-            btnPause.textContent = '⏸ Pause';
-            btnPause.style.background = '#ffd93d';
-        }
     }
 
     /**
@@ -6572,7 +6102,11 @@ class EditorPrincipal {
     restaurarEstadoInicial() {
         if (!this.estadoInicial) return;
 
-        this.engine.entidades = [];
+        // Libera a cena do Play (sons/listeners de diálogo/scripts) antes
+        // de descartar a lista — aplicarProjeto faz o mesmo no load.
+        for (const entPlay of [...this.engine.entidades]) {
+            this.engine.removerEntidade(entPlay);
+        }
         this.entidades = [];
         this.entidadeSelecionada = null; // Limpar seleção
 
@@ -6954,6 +6488,9 @@ class EditorPrincipal {
                 console.error(erro);
                 this.log('Erro ao carregar projeto: ' + erro.message, 'error');
                 alert('Erro ao carregar projeto. Veja o console.');
+            } finally {
+                // Sempre limpa: falhar uma vez impedia re-selecionar o mesmo arquivo
+                evento.target.value = '';
             }
         };
         // Ler como ArrayBuffer para suportar binários (GZIP)
@@ -6972,7 +6509,11 @@ class EditorPrincipal {
 
         const logDiv = document.createElement('div');
         logDiv.className = 'console-log ' + tipo;
-        logDiv.innerHTML = '<span class="console-timestamp">[' + timestamp + ']</span> <span>' + mensagem + '</span>';
+        // Escapa a mensagem (nomes de entidade/asset entram aqui): um nome
+        // com HTML de um projeto malicioso executava no editor via innerHTML.
+        const msgSegura = String(mensagem)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        logDiv.innerHTML = '<span class="console-timestamp">[' + timestamp + ']</span> <span>' + msgSegura + '</span>';
 
         consoleContent.appendChild(logDiv);
         consoleContent.scrollTop = consoleContent.scrollHeight;
@@ -7042,9 +6583,9 @@ class EditorPrincipal {
                                 Object.assign(componente, dadosComp);
                             }
 
-                            // FIX: Usar ID único para scripts
+                            // FIX: Usar ID único para scripts (sem espaço final)
                             if (componente.tipo === 'ScriptComponent') {
-                                const scriptId = `script_${Date.now()}_${Math.floor(Math.random() * 1000)} `;
+                                const scriptId = `script_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
                                 novaEntidade.adicionarComponente(scriptId, componente);
                             } else {
                                 novaEntidade.adicionarComponente(componente);

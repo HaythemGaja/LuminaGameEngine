@@ -230,9 +230,9 @@ class MovimentacaoBasicaScript {
      * Atualiza a movimentação (chamado a cada frame)
      */
     atualizar(deltaTime) {
-        this.entidade.x += this.entidade.velocidadeX * deltaTime;
-        this.entidade.y += this.entidade.velocidadeY * deltaTime;
-
+        // NOTA: sem integração direta de posição — Entidade.atualizar já
+        // aplica velocidadeX/Y*dt depois dos componentes. Integrar aqui
+        // também movia o dobro (2x velocidade, 2x altura de pulo...).
         // --- Lógica de Animação ---
         const sprite = this.entidade.obterComponente('SpriteComponent');
         if (sprite) {
@@ -351,9 +351,8 @@ class MovimentacaoCorridaScript {
      * Atualiza a movimentação
      */
     atualizar(deltaTime) {
-        this.entidade.x += this.entidade.velocidadeX * deltaTime;
-        this.entidade.y += this.entidade.velocidadeY * deltaTime;
-
+        // Sem integração direta: Entidade.atualizar integra velocidade*dt
+        // depois dos componentes (integrar aqui também dobrava a velocidade).
         // --- Lógica de Animação ---
         const sprite = this.entidade.obterComponente('SpriteComponent');
         if (sprite) {
@@ -500,23 +499,26 @@ class MovimentacaoDashScript {
 
         if (this.estado === 'dash') {
             this.tempoDash -= deltaTime;
-            
-            // Move com velocidade do dash
-            this.entidade.x += this.direcaoDashX * this.velocidadeDash * deltaTime;
-            this.entidade.y += this.direcaoDashY * this.velocidadeDash * deltaTime;
-            
-            // Verifica fim do dash
+
+            // Verifica fim do dash ANTES de sobrescrever a velocidade:
+            // neste ponto velocidadeX/Y ainda é o WASD deste frame
+            // (processarInput roda antes do atualizar).
             if (this.tempoDash <= 0) {
                 if (this.entidade.velocidadeX === 0 && this.entidade.velocidadeY === 0) {
                     this.estado = 'parado';
                 } else {
                     this.estado = 'andando';
                 }
+            } else {
+                // Move via VELOCIDADE (Entidade integra depois): antes o
+                // dash somava x direto E a velocidade WASD integrava junto
+                // (overshoot + deriva lateral durante o dash).
+                this.entidade.velocidadeX = this.direcaoDashX * this.velocidadeDash;
+                this.entidade.velocidadeY = this.direcaoDashY * this.velocidadeDash;
             }
         } else if (this.estado === 'andando') {
-            this.entidade.x += this.entidade.velocidadeX * deltaTime;
-            this.entidade.y += this.entidade.velocidadeY * deltaTime;
-            
+            // Sem integração direta: Entidade.atualizar integra velocidade*dt.
+
             // Atualiza estado
             if (this.entidade.velocidadeX === 0 && this.entidade.velocidadeY === 0) {
                 this.estado = 'parado';
@@ -665,24 +667,27 @@ class InimigoPatrulhaScript {
     }
     
     // === SISTEMA DE AUDIO ===
+    // Via window.AudioManager (API real): engine.audioManager.tocar/parar
+    // nunca existiu na Engine, então todo som deste script era morto.
     tocarSom(id, loop = false) {
-        if (!id || !this.entidade.engine || !this.entidade.engine.audioManager) return;
-        
-        // Se for loop, delega para tocarLoop
+        if (!id || typeof window === 'undefined' || !window.AudioManager) return;
+
         if (loop) {
-            this.entidade.engine.audioManager.tocar(id, { loop: true, volume: 1.0 });
+            if (this._audioLoopCtrl) return; // loop já tocando
+            this._audioLoopCtrl = window.AudioManager.play(id, 1.0, true);
             this.audioLoopAtual = id;
             return;
         }
-        
-        this.entidade.engine.audioManager.tocar(id);
+
+        window.AudioManager.play(id, 1.0, false);
     }
 
     pararLoop() {
-        if (this.audioLoopAtual && this.entidade.engine && this.entidade.engine.audioManager) {
-            this.entidade.engine.audioManager.parar(this.audioLoopAtual);
-            this.audioLoopAtual = null;
+        if (this._audioLoopCtrl) {
+            try { this._audioLoopCtrl.stop(); } catch (e) { }
+            this._audioLoopCtrl = null;
         }
+        this.audioLoopAtual = null;
     }
 
     gerenciarAudio() {
@@ -698,14 +703,10 @@ class InimigoPatrulhaScript {
 
         switch (this.estado) {
             case 'patrulhando':
-                // Se estiver andando
-                if (Math.abs(this.entidade.velocidadeX) > 10) {
-                    somParaTocar = this.somWalk;
-                    deveLoopar = true;
-                } else {
-                    somParaTocar = this.somIdle;
-                    deveLoopar = true;
-                }
+                // Patrulha move x direto e nunca seta velocidadeX — ler a
+                // velocidade aqui travava o som de andar no idle para sempre.
+                somParaTocar = this.somWalk || this.somIdle;
+                deveLoopar = true;
                 break;
             case 'perseguindo':
                 somParaTocar = this.somRun || this.somWalk;
@@ -919,6 +920,10 @@ class InimigoPatrulhaScript {
             this.tempoHitstun += deltaTime;
             if (this.tempoHitstun >= this.duracaoHitstun) {
                 this.emHitstun = false;
+                // Zera o knockback ao sair do hitstun: patrulha/perseguição
+                // movem x direto e nunca limpam velocidadeX, então a
+                // Entidade continuava integrando o empurrão para sempre.
+                this.entidade.velocidadeX = 0;
             } else {
                 // Durante hitstun, inimigo não pode se mover (apenas sofre knockback da física)
                 return;
@@ -1139,6 +1144,8 @@ class InimigoPatrulhaScript {
         const pulo = info.parametros.forcaPulo || 600;
         const distParede = info.parametros.distanciaDeteccaoParede || 2;
         const wallSlideVel = info.parametros.velocidadeDeslizamento || 100;
+        // Parâmetro gravidade do editor era aceito e ignorado (hardcode 1200)
+        const gravidadeParam = info.parametros.gravidade;
 
         // Asymmetric Offsets (No auto-force, pure user control)
         const offsetLeft = parseFloat(info.parametros.offsetVisualWallEsq) || 0;
@@ -1188,7 +1195,11 @@ class InimigoPatrulhaScript {
         code += '    if (isNaN(def)) def = 0;\n';
         code += '    this.defaultOffsetX = def;\n';
         code += '    this.entidade.temGravidade = true;\n';
-        code += '    if (!this.entidade.gravidade) this.entidade.gravidade = 1200;\n';
+        if (Number.isFinite(gravidadeParam)) {
+            code += '    this.entidade.gravidade = ' + gravidadeParam + ';\n';
+        } else {
+            code += '    if (!this.entidade.gravidade) this.entidade.gravidade = 1200;\n';
+        }
         code += '    \n';
         code += '    // [Collision Dynamic Init]\n';
         code += '    this._defH = 0; this._crouchH = 0; this._defOffY = 0; this._crouchOffY = 0;\n';
@@ -1429,8 +1440,9 @@ class InimigoPatrulhaScript {
         code += '  }\n';
 
         code += '  atualizar(deltaTime) {\n';
-        code += '      this.entidade.x += this.entidade.velocidadeX * deltaTime;\n';
-        code += '      this.entidade.y += this.entidade.velocidadeY * deltaTime;\n';
+        code += '      // Sem integração direta: Entidade.atualizar integra velocidade*dt\n';
+        code += '      // (gravidade inclusa, pois o construtor liga temGravidade).\n';
+        code += '      // Integrar aqui também dobrava velocidade e altura de pulo.\n';
         code += '  }\n';
 
         // --- Exposição de Métodos no Editor ---
@@ -1447,919 +1459,9 @@ class InimigoPatrulhaScript {
 
 
 
-    /**
-     * Gera script genérico
-     */
-    gerarGenerico(info) {
-        // Parâmetros Wall Jump (defaults se não existirem)
-        const forcaWallJump = info.parametros.forcaWallJump || 650;
-        const impulsoHorizontalWall = info.parametros.impulsoHorizontalWall || 300;
-        const velocidadeDeslizamento = info.parametros.velocidadeDeslizamento || 50;
-        const distanciaDeteccaoParede = info.parametros.distanciaDeteccaoParede || 5;
-
-        const scriptCode = `/**
- * Script de Movimentação Plataforma (Integrado com Física + Wall Jump)
- * Gerado automaticamente pela Game Engine
- * 
- * Descrição: ${info.descricao}
- * Estados: ${info.estados.join(', ')}
- */
-
-    const animIdle = 'idle';
-    const animWalk = 'walk';
-    const animRun = 'run';
-    const animJump = 'jump';
-    const animFall = 'fall';
-    const animCrouch = 'crouch';
-    const animCrouchWalk = 'crouchWalk'; // Andar agachado
-    const animSlide = 'slide'; // Deslizar
-    const animWallSlide = 'wallSlide'; // Wall slide
-
-class MovimentacaoPlataformaScript {
-    constructor(entidade) {
-        console.log('✅ SCRIPT DE MOVIMENTAÇÃO - v5.0.1 REFACTOR-FIXED');
-        this.entidade = entidade;
-
-        // --- SEÇÃO MOVIMENTO ---
-        this.SECTION_Movimentacao = 'Básico';
-        this.velocidade = ${velocidadeHorizontal};
-        this.velocidadeCorrida = ${velocidadeHorizontal * 1.8};
-        this.velocidadeAgachado = ${velocidadeHorizontal * 0.5};
-        this.forcaPulo = ${forcaPulo};
-
-        // --- SEÇÃO WALL JUMP ---
-        this.SECTION_Wall_Jump = 'Ajustes Finos';
-        this.wall_forcaPulo = ${forcaWallJump}; // Força Y
-        this.wall_impulso = ${impulsoHorizontalWall}; // Força X
-        this.wall_slideVel = ${velocidadeDeslizamento};
-
-        // [CONFIGURAÇÃO FINA DE DETECÇÃO]
-        this.SECTION_Deteccao_Parede = 'Sensores';
-        this.wall_tolerancia_dir = 25; // Distância (px) p/ Direita
-        this.wall_tolerancia_esq = 25; // Distância (px) p/ Esquerda
-        this.wall_margemChao = 5; // Altura (px) diferenciar chão
-
-        // [CROUCH WALK]
-        this.SECTION_Crouch = 'Agachado';
-        this.crouch_velocidade = ${velocidadeHorizontal * 0.5}; // Velocidade ao andar agachado (50% normal)
-
-        // [SLIDE]
-        this.SECTION_Slide = 'Deslizar';
-        this.slide_velocidade = ${velocidadeHorizontal * 2.2}; // Velocidade do slide (220% normal)
-        this.slide_duracao = 0.4; // Duração do slide (segundos)
-        this.slide_cooldown = 0.8; // Tempo de espera entre slides (segundos)
-
-
-
-        // [OUTROS AJUSTES GAMEPLAY]
-        this.SECTION_Gameplay = 'Timers';
-        this.coyoteTime = 0.15; // Tempo para pular após cair (s)
-        this.wallJumpCooldownTime = 0.2; // Tempo sem controle após WJ (s)
-
-        // === INVENCIBILIDADE (I-FRAMES) ===
-        this.SECTION_Invencibilidade = 'Sistema de Dano';
-        this.iframes_duracao = 1.5; // Duração da invencibilidade (segundos)
-        this.iframes_piscar = 0.1; // Velocidade do piscar (segundos)
-        this.hit_animacao = 'hit'; // Nome da animação de hit (opcional)
-
-
-        // Estado interno de invencibilidade
-        this._invencivel = false;
-        this._tempoInvencivel = 0;
-        this._tempoPiscar = 0;
-        this._visivel = true;
-        this._tocandoHit = false; // Flag para controlar animação de hit
-        this._tempoHit = 0; // Timer da animação de hit
-
-        // === MORTE ===
-        this._morto = false;
-        this._tempoMorte = 0;
-        this._deathScreenAtivado = false;
-
-        // Wall Jump / Slide
-        this.paredeEsq = false;
-        this.paredeDir = false;
-        this.naParede = false;
-        this.contatoParedeReal = false;
-        this.direcaoParede = 0;
-        this.wallStickBuffer = 0;
-        // Slide
-        this.slideTimer = 0; // Tempo restante do slide
-        this.slideCooldownTimer = 0; // Cooldown entre slides
-        this.slideDirecao = 0; // Direção do slide (1 = direita, -1 = esquerda)
-
-
-        this.estado = 'parado';
-
-        // Garante que a gravidade da engine esteja ligada
-        if (!this.entidade.temGravidade) {
-            console.log('Script: Ativando gravidade da entidade');
-            this.entidade.temGravidade = true;
-            // Se a gravidade da entidade estiver zerada, define um padrão
-            if (this.entidade.gravidade === 0) this.entidade.gravidade = 1200;
-        }
-
-        // Inicializa velocidade X
-        this.entidade.violenciaX = 0;
-
-        this.coyoteTimer = 0;
-    }
-
-    /**
-     * Processa input do jogador (Mouse/Teclado -> Engine -> Aqui)
-     */
-    processarInput(engine) {
-        // Inicializa Ponto de Respawn
-        if (!this.spawnDefinido) {
-            this.entidade.startX = this.entidade.x;
-            this.entidade.startY = this.entidade.y;
-            this.spawnDefinido = true;
-            console.log('🏁 [Platformer] Spawn Point definido em:', this.entidade.x, this.entidade.y);
-        }
-
-        this.engine = engine; // Guarda ref para debug se precisar
-
-        // Decrementa cooldown do Wall Jump
-        if (this.wallJumpCooldown > 0) {
-            // Se estiver em cooldown, pode limitar controle
-        }
-
-        let vx = 0;
-        const noChao = this.entidade.noChao;
-        let direcaoInput = 0;
-
-        // Verifica se está em slide
-        const emSlide = this.slideTimer > 0;
-
-        // Inputs Especiais
-        const correndo = engine.teclaPressionada('Shift');
-        const agachando = (engine.teclaPressionada('s') || engine.teclaPressionada('S') || engine.teclaPressionada('ArrowDown')) && noChao && !emSlide;
-
-        /*
-        // Slide: Press C or Ctrl while moving on ground
-        const tentouSlide = (engine.teclaPrecionadaAgora('c') || engine.teclaPrecionadaAgora('C') || engine.teclaPrecionadaAgora('Control'));
-        
-        if (tentouSlide && noChao && !emSlide && this.slideCooldownTimer <= 0 && Math.abs(this.entidade.velocidadeX) > 10) {
-            // Inicia slide
-            this.slideTimer = this.slide_duracao;
-            this.slideDirecao = this.entidade.velocidadeX > 0 ? 1 : -1;
-            this.estado = 'slide';
-        }
-        */
-
-        // Teclas A/D ou Setas para movimento horizontal
-        if (this.wallJumpCooldown <= 0 && !emSlide) {
-            // Define velocidade base
-            let vel = this.mov_velocidade;
-
-            if (agachando) {
-                // Movimento agachado - velocidade reduzida
-                vel = this.crouch_velocidade;
-            } else if (correndo) {
-                // Correndo - velocidade aumentada
-                vel = this.mov_corrida;
-            }
-
-            if (engine.teclaPressionada('a') || engine.teclaPressionada('A') || engine.teclaPressionada('ArrowLeft')) {
-                vx = -vel;
-                direcaoInput = -1;
-            }
-            if (engine.teclaPressionada('d') || engine.teclaPressionada('D') || engine.teclaPressionada('ArrowRight')) {
-                vx = vel;
-                direcaoInput = 1;
-            }
-
-            this.entidade.velocidadeX = vx;
-        } else if (emSlide) {
-            // Durante slide: movimento automático na direção do slide
-            this.entidade.velocidadeX = this.slideDirecao * this.slide_velocidade;
-            direcaoInput = this.slideDirecao;
-        } else if (this.wallJumpCooldown > 0) {
-            // Mantém inércia durante cooldown do walljump (opcional)
-        }
-
-        // Detectar Parede SEMPRE
-        this.detectarParede(direcaoInput);
-
-        // Reseta se estiver no chão
-        if (noChao) {
-            this.naParede = false;
-        }
-
-        // Pular
-        if ((engine.teclaPrecionadaAgora(' ') || engine.teclaPrecionadaAgora('ArrowUp'))) {
-            // Pulo do chão
-            if (noChao && !agachando) {
-                this.pular();
-            }
-            // Wall Jump
-            else if (this.naParede && !noChao) {
-                this.wallJump();
-            }
-        }
-
-        // Atualizar estado lógico
-        if (emSlide) {
-            this.estado = 'slide';
-        } else if (this.wallJumpCooldown > 0) {
-            this.estado = 'pulando';
-        } else if (this.naParede && !noChao) {
-            this.estado = 'naParede';
-        } else if (!noChao) {
-            if (this.entidade.velocidadeY < 0) this.estado = 'pulando';
-            else this.estado = 'caindo';
-        } else if (agachando) {
-            // Diferencia entre agachado parado e andando
-            if (vx !== 0) {
-                this.estado = 'crouchWalk'; // Novo estado
-            } else {
-                this.estado = 'agachado';
-            }
-        } else if (vx !== 0) {
-            this.estado = correndo ? 'correndo' : 'andando';
-        } else {
-            this.estado = 'parado';
-        }
-
-        // --- DINAMICA DE COLISOR (Crouch/Slide) ---
-        // Ajusta altura do colisor se estiver agachado ou deslizando
-        const col = this.entidade.obterComponente('CollisionComponent');
-        if (col) {
-            // Inicializa defaults se ainda não fez
-            if (this._defaultH === undefined) {
-                this._defaultH = col.altura;
-                this._defaultOffY = col.offsetY;
-                this._crouchH = col.altura * 0.5; // Metade da altura
-                this._crouchOffY = col.offsetY + (col.altura * 0.5); // Baixa o offset para manter no chão
-            }
-
-            const isCrouchState = (this.estado === 'agachado' || this.estado === 'crouchWalk' || this.estado === 'slide');
-            
-            if (isCrouchState) {
-                // Debug State
-                // if (Math.random() < 0.01) console.log('DEBUG CROUCH: Estado:', this.estado, 'Altura:', col.altura, 'Target:', this._crouchH);
-
-                if (col.altura !== this._crouchH) {
-                    console.log('📉 Crouch Collider Ativado! Old:', col.altura, 'New:', this._crouchH);
-                    col.altura = this._crouchH;
-                    col.offsetY = this._crouchOffY;
-                }
-            } else {
-                // Tenta levantar (Verifica teto seria ideal, mas por enquanto direto)
-                if (col.altura !== this._defaultH) {
-                    console.log('📈 Stand Collider Restaurado! Old:', col.altura, 'New:', this._defaultH);
-                    col.altura = this._defaultH;
-                    col.offsetY = this._defaultOffY;
-                }
-            }
-        }
-    }
-
-    pular() {
-        this.entidade.velocidadeY = -this.mov_pulo;
-        this.entidade.noChao = false;
-    }
-
-    wallJump() {
-        this.entidade.velocidadeY = -this.wall_forcaPulo;
-
-        // Impulso para o lado oposto da parede
-        const direcaoPulo = -this.direcaoParede;
-        this.entidade.velocidadeX = direcaoPulo * this.wall_impulso;
-
-        // Cooldown para não voltar pra parede instantaneamente
-        this.wallJumpCooldown = this.wallJumpCooldownTime || 0.2;
-        this.naParede = false;
-        console.log('🧗 Wall Jump!');
-    }
-
-
-    detectarParede(direcaoInput) {
-        // LOG GLOBAL ENTITY
-        console.log(">> DETECTAR PAREDE CHAMADO", this.entidade.noChao);
-
-        // Só detecta parede se estiver NO AR
-        if (this.entidade.noChao) {
-            this.naParede = false;
-            return;
-        }
-
-        // DESTICK: Se apertar para longe da parede, solta
-
-        this.naParede = false;
-        this.contatoParedeReal = false;
-        this.distanciaBaseParede = 0; // Reset da métrica anti-seam // Indica se há contato FÍSICO neste frame (sem buffer)
-
-        if (!this.entidade.engine) return;
-
-        // DESTICK: Se apertar para longe da parede, solta imediatamente
-        if (this.direcaoParede === 1 && direcaoInput === -1) {
-            return;
-        }
-        if (this.direcaoParede === -1 && direcaoInput === 1) {
-            return;
-        }
-
-        const colComp = this.entidade.obterComponente('CollisionComponent');
-        if (!colComp) return;
-
-        const bounds = colComp.obterLimitesAbsolutos(this.entidade);
-        let paredeEncontrada = false;
-
-        // --- 1. Detecção por OBJETOS (Entidades Sólidas) ---
-        for (const outra of this.entidade.engine.entidades) {
-            if (outra === this.entidade) continue;
-
-            if (outra.solido) {
-                const outraCol = outra.obterComponente('CollisionComponent');
-                if (outraCol && outraCol.ativo) {
-                    const outraBounds = outraCol.obterLimitesAbsolutos(outra);
-
-                    // Usa CENTRO do player para garantir simetria (funcionar esq/dir igual)
-                    const playerCenterX = bounds.x + bounds.w / 2;
-                    const playerHalfWidth = bounds.w / 2;
-
-                    const playerLeft = bounds.x;
-                    const playerRight = bounds.x + bounds.w;
-                    const wallLeft = outraBounds.x;
-                    const wallRight = outraBounds.x + outraBounds.w;
-
-                    // Tolerância configurável (DIR/ESQ SEPARADOS)
-                    const tolDir = this.wall_tolerancia_dir || 25;
-                    const tolEsq = this.wall_tolerancia_esq || 25;
-
-                    // Filtro de Chão SIMPLIFICADO E SEGURO
-                    // Se o topo do objeto está abaixo do pé do player (-margem), é chão.
-                    const margem = this.wall_margemChao || 5;
-                    const isChao = outraBounds.y >= (bounds.y + bounds.h - margem);
-                    if (isChao) continue;
-
-                    // Checa DIREITA - player tentando ir para direita
-                    // Distância do lado direito do player até o lado esquerdo da parede
-                    // -30 a 0: permite após física empurrar (-30 a 0), SEM tolerância extra
-                    const distDireita = wallLeft - playerRight;
-                    if (distDireita >= -30 && distDireita <= 0) {
-                        if (direcaoInput >= 0) {
-                            paredeEncontrada = true;
-                            this.direcaoParede = 1;
-                        }
-                    }
-
-                    // Checa ESQUERDA - player tentando ir para esquerda
-                    // Distância do lado esquerdo do player até o lado direito da parede
-                    const distEsquerda = playerLeft - wallRight;
-                    if (distEsquerda >= -30 && distEsquerda <= 0) {
-                        if (direcaoInput <= 0) {
-                            paredeEncontrada = true;
-                            this.direcaoParede = -1;
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- 2. Detecção por TILEMAPS (Tiles Sólidos) ---
-        if (!paredeEncontrada) {
-            const tilemapEnts = this.entidade.engine.entidades.filter(e => e.obterComponente('TilemapComponent'));
-
-            for (const tilemapEnt of tilemapEnts) {
-                const tilemap = tilemapEnt.obterComponente('TilemapComponent');
-                if (!tilemap || !tilemap.ativo) continue;
-
-                const scale = tilemap.scale || 1;
-                const tileSize = (tilemap.tileSize || 32) * scale;
-                if (tileSize <= 0) continue;
-
-                // Converter bounds do player para coordenadas de grid
-                const relX = bounds.x - tilemapEnt.x;
-                const relY = bounds.y - tilemapEnt.y;
-
-                // Calcular area de verificação expandida para detectar paredes próximas
-                const tolDir = this.wall_tolerancia_dir || 25;
-                const tolEsq = this.wall_tolerancia_esq || 25;
-                const maxTol = Math.max(tolDir, tolEsq);
-
-                const startCol = Math.floor((relX - maxTol) / tileSize);
-                const endCol = Math.floor((relX + bounds.w + maxTol) / tileSize);
-                const startRow = Math.floor(relY / tileSize);
-                const endRow = Math.floor((relY + bounds.h) / tileSize);
-
-                // Usar centro do player para cálculos
-                const playerCenterX = bounds.x + bounds.w / 2;
-                const playerHalfWidth = bounds.w / 2;
-                const margem = this.wall_margemChao || 5;
-
-                // Log Entry
-                console.log("DetectarParede (Gen): checking tilemap...");
-
-                // Verificar tiles ao redor do player
-                for (let r = startRow; r <= endRow; r++) {
-                    for (let c = startCol; c <= endCol; c++) {
-                        const tile = tilemap.getTile(c, r);
-                        if (tile) console.log("TileFound:", c, r, JSON.stringify(tile));
-                        
-                        // DEBUG LOG (Ativo)
-                        if (tile && (tile.wall || tile.ground)) console.log("GenCheck:", c, r, "W:", tile.wall, "G:", tile.ground);
-
-                        // Verificar se é tile sólido (não-plataforma)
-                        let isSolid = false;
-                        if (tile && typeof tile === 'object' && (tile.solid || tile.wall) && !tile.plataforma) {
-                            isSolid = true;
-                        }
-
-                        if (isSolid) {
-                            // Calcular posição absoluta do tile
-                            const tileX = tilemapEnt.x + c * tileSize;
-                            const tileY = tilemapEnt.y + r * tileSize;
-
-                            // Calcular posições das bordas
-                            const playerLeft = bounds.x;
-                            const playerRight = bounds.x + bounds.w;
-                            const playerTop = bounds.y;
-                            const playerBottom = bounds.y + bounds.h;
-                            const playerCenterY = bounds.y + bounds.h / 2;
-
-                            const tileLeft = tileX;
-                            const tileRight = tileX + tileSize;
-                            const tileTop = tileY;
-                            const tileBottom = tileY + tileSize;
-                            const tileCenterY = tileY + tileSize / 2;
-
-                            // ---------------------------------------------------------
-                            // NOVA LÓGICA V3: PRIORIDADE PARA DADOS DO TILE (WEB-IDE STYLE)
-                            // ---------------------------------------------------------
-
-                            // Se o tile tem definição explícita de "Wall" ou "Ground"
-                            const isExplicitWall = !!tile.wall;
-                            const isExplicitGround = !!tile.ground;
-
-                            // Se for marcado como CHÃO explícito: ignora wall slide
-                            if (isExplicitGround) continue;
-
-                            // Se for marcado como PAREDE explícita: checa lado e aplica
-                            if (isExplicitWall) {
-                                // 1. Geometric Check: Aspect Ratio (CRÍTICO)
-                                // Se o overlap horizontal for maior que o vertical, é interação de Chão/Teto, não Parede.
-                                const overY1 = Math.max(bounds.y, tileY);
-                                const overY2 = Math.min(bounds.y + bounds.h, tileY + tileSize);
-                                const overlapY = overY2 - overY1;
-
-                                const overX1 = Math.max(bounds.x, tileX);
-                                const overX2 = Math.min(bounds.x + bounds.w, tileX + tileSize);
-                                const overlapX = overX2 - overX1;
-
-                                if (overlapX > overlapY) continue; // É Chão! 
-
-                                if (overlapY < 10) continue; // Muito pequeno
-
-                                // 2. Checagem de Topo (Refinamento)
-                                const margemTopo = 8;
-                                if (playerBottom < tileTop + margemTopo) continue;
-
-                                // 3. Checagem Lateral Estrita
-                                const tileCX = tileX + tileSize / 2;
-                                const playerCX = bounds.x + bounds.w / 2;
-
-                                // INPUT ESTRITO:
-                                // INPUT ESTRITO + LOGS
-                                if (tileCX > playerCX && direcaoInput > 0) {
-                                    // Direita
-                                    //console.log('DETECTADO DIREITA');
-                                    paredeEncontrada = true;
-                                    this.direcaoParede = 1;
-                                    break;
-                                } else if (tileCX < playerCX && direcaoInput < 0) {
-                                    // Esquerda
-                                    //console.log('DETECTADO ESQUERDA');
-                                    paredeEncontrada = true;
-                                    this.direcaoParede = -1;
-                                    break;
-                                }
-                            }
-
-                            // ---------------------------------------------------------
-                            // FALLBACK (SENSOR V2): Lógica Geométrica para Tiles sem Tags
-                            // ---------------------------------------------------------
-                            // ---------------------------------------------------------
-                            // FALLBACK REMOVIDO: Wall Slide requer tag 'isWall' explícita
-                            // ---------------------------------------------------------
-                            /* 
-                                Lógica de fallback removida para garantir que o slide 
-                                SÓ aconteça em tiles marcados manualmente no editor.
-                            */
-                        }
-                    }
-                    if (paredeEncontrada) break;
-                }
-            }
-        }
-
-        // Aplicar buffer para manter estado estável em tile sets
-        if (paredeEncontrada) {
-            this.naParede = true;
-            this.contatoParedeReal = true;
-            this.wallStickBuffer = 0.15; // Mantém por 150ms apenas para PULO
-        } else {
-            // Só desliga se o buffer expirou
-            if (this.wallStickBuffer <= 0) {
-                this.naParede = false;
-            }
-        }
-    }
-
-    atualizar(deltaTime) {
-        // DETECTAR PAREDES (V5.0) - Executa antes de tudo
-        this.detectarParede(0);
-
-        // ===== VERIFICAÇÃO DE MORTE =====
-        if (!this._morto && this.entidade.hp !== undefined && this.entidade.hp <= 0) {
-            this._morto = true;
-            this._tempoMorte = 0; // Inicia contador
-            this.entidade.velocidadeX = 0;
-            this.entidade.velocidadeY = 0;
-
-            // Toca animação death
-            const sprite = this.entidade.obterComponente('SpriteComponent');
-            if (sprite) {
-                sprite.autoplayAnim = ''; // Desabilita autoplay
-                sprite.play('death');
-
-                // Garante que não faz loop
-                if (sprite.animacoes && sprite.animacoes['death']) {
-                    sprite.animacoes['death'].loop = false;
-                }
-            }
-
-            // Animação de morte tocada
-            // console.log('💀 Player morreu! Animação death iniciada.');
-        }
-
-        // Se morto, aguarda animação completar e ativa DeathScreen
-        if (this._morto) {
-            this.entidade.velocidadeX = 0;
-            this.entidade.velocidadeY = 0;
-
-            // Incrementa tempo de morte
-            if (!this._tempoMorte) this._tempoMorte = 0;
-            this._tempoMorte += deltaTime;
-
-            // Aguarda 1.5s (tempo suficiente para animação) e ativa DeathScreen
-            if (this._tempoMorte >= 1.5 && !this._deathScreenAtivado) {
-                this._deathScreenAtivado = true;
-
-                console.log('💀 Procurando DeathScreen...');
-
-                // Procura o DeathScreen em todos os componentes
-                for (const [tipo, comp] of this.entidade.componentes.entries()) {
-                    if (comp.tipo === 'ScriptComponent' && comp.instance) {
-                        const nome = comp.instance.constructor.name;
-                        console.log('🔍 Script encontrado:', nome);
-
-                        if (nome === 'DeathScreenScript') {
-                            console.log('💀 Ativando Death Screen!');
-                            if (comp.instance.onDeath) {
-                                comp.instance.onDeath(null, null); // Chama o método correto
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-
-            return; // Para aqui - não processa movimento nem animações
-        }
-
-        // Cooldown
-        if (this.wallJumpCooldown > 0) this.wallJumpCooldown -= deltaTime;
-
-        // Wall Stick Buffer (decrementar)
-        if (this.wallStickBuffer > 0) this.wallStickBuffer -= deltaTime;
-
-        // Slide Timer (decrementar)
-        if (this.slideTimer > 0) {
-            this.slideTimer -= deltaTime;
-            if (this.slideTimer <= 0) {
-                // Slide terminou, inicia cooldown
-                this.slideCooldownTimer = this.slide_cooldown;
-            }
-        }
-
-        // Slide Cooldown (decrementar)
-        if (this.slideCooldownTimer > 0) this.slideCooldownTimer -= deltaTime;
-
-        // Coyote Time
-        if (this.entidade.noChao) {
-            this.coyoteTimer = this.coyoteTime;
-            this.naParede = false;
-            this.wallStickBuffer = 0; // Reseta buffer ao tocar no chão
-        } else {
-            this.coyoteTimer -= deltaTime;
-            // ==== WALL SLIDE V5.0 (FINAL) ====
-            // Lógica simplificada baseada em flags de sensor
-            this.contatoParedeReal = false;
-
-            const inputEsquerda = direcaoInput < 0;
-            const inputDireita = direcaoInput > 0;
-
-            let shouldSlide = false;
-
-            if (!this.entidade.noChao && this.entidade.velocidadeY >= 0) {
-
-                // Slide Esquerda
-                if (this.paredeEsq && inputEsquerda) {
-                    this.direcaoParede = -1;
-                    this.contatoParedeReal = true;
-                    shouldSlide = true;
-                    // Removed lateral push
-                }
-                // Slide Direita
-                else if (this.paredeDir && inputDireita) {
-                    this.direcaoParede = 1;
-                    this.contatoParedeReal = true;
-                    shouldSlide = true;
-                    // Removed lateral push
-                }
-            }
-
-            if (shouldSlide) {
-                // Anti-Stick: Se velocidade travou em 0 nas emendas, força descida
-                if (this.entidade.velocidadeY === 0) {
-                    this.entidade.y += 1;
-                }
-                this.entidade.velocidadeY = this.wall_slideVel;
-
-                // Estado visual
-                this.naParede = true;
-                this.wallStickBuffer = 0.15;
-
-                // Animação override
-                this.entidade.animacaoAtual = 'wall_slide';
-                const sprite = this.entidade.obterComponente('SpriteComponent');
-                if (sprite) {
-                    sprite.flipX = this.direcaoParede === -1;
-                    sprite.play('wall_slide');
-                }
-            }
-
-            // Verifica cooldown de estado 'naParede' para Pulos
-            if (!shouldSlide && this.wallStickBuffer <= 0) {
-                this.naParede = false;
-            }
-
-            // Respawn
-            if (this.entidade.y > 2000) {
-                this.entidade.y = 0;
-            }
-
-            // === CONTROLA DURAÇÃO DA ANIMAÇÃO DE HIT (DEVE ESTAR AQUI, SEMPRE EXECUTA) ===
-            if (this._tocandoHit) {
-                this._tempoHit += deltaTime;
-
-                // Após 0.5s, volta para idle
-                if (this._tempoHit >= 0.5) {
-                    this._tocandoHit = false;
-
-                    const spriteHit = this.entidade.obterComponente('SpriteComponent');
-                    if (spriteHit) {
-                        spriteHit.play(animIdle);
-                    }
-                }
-            }
-
-            //Lógica de Animação e Espelhamento ---
-            const sprite = this.entidade.obterComponente('SpriteComponent');
-            const col = this.entidade.obterComponente('CollisionComponent');
-
-            // Lógica de Direção Simples (CollisionComponent trata o Offset agora)
-            const virarPara = (direita) => {
-                if (sprite) sprite.inverterX = !direita;
-            };
-
-            // Verifica estado do script
-            let scriptOcupado = false;
-            for (const comp of this.entidade.componentes.values()) {
-                if (comp.tipo === 'ScriptComponent' && comp.instance && comp.instance.estaOcupado && comp.instance !== this) {
-                    if (comp.instance.estaOcupado()) { scriptOcupado = true; break; }
-                }
-            }
-            if (!scriptOcupado) {
-                // Aplica direção
-                if (this.naParede) {
-                    if (this.direcaoParede === 1) virarPara(true);
-                    else virarPara(false);
-                } else if (Math.abs(this.entidade.velocidadeX) > 0.1) {
-                    if (this.entidade.velocidadeX > 0) virarPara(true);
-                    else virarPara(false);
-                }
-            }
-
-            // Seleção de Animação - SÓ se não estiver ocupado!
-            const isGrounded = this.entidade.noChao || (this.coyoteTimer > 0 && this.entidade.velocidadeY >= 0);
-
-            // IMPORTANTE: Não sobrescrever animação de hit enquanto estiver tocando
-            const estaTocandoHit = this._tocandoHit;
-
-            if (!scriptOcupado && !estaTocandoHit && sprite) {
-                if (this.naParede && !isGrounded) {
-                    if (sprite.animacoes && sprite.animacoes[animWallSlide]) {
-                        sprite.play(animWallSlide);
-                    } else {
-                        sprite.play(animIdle); // Fallback
-                    }
-                } else if (!isGrounded) {
-                    if (this.entidade.velocidadeY < 0) sprite.play(animJump);
-                    else sprite.play(animFall) || sprite.play(animJump);
-                } else {
-                    if (this.estado === 'slide') {
-                        // Slide - animação de deslizar
-                        if (sprite.animacoes && sprite.animacoes[animSlide]) {
-                            sprite.play(animSlide);
-                        } else if (sprite.animacoes && sprite.animacoes[animCrouch]) {
-                            sprite.play(animCrouch);
-                        } else {
-                            sprite.play(animIdle);
-                        }
-                    } else if (this.estado === 'crouchWalk') {
-                        // Andar agachado - tenta usar animação específica, senão usa crouch normal
-                        if (sprite.animacoes && sprite.animacoes[animCrouchWalk]) {
-                            sprite.play(animCrouchWalk);
-                        } else {
-                            sprite.play(animCrouch) || sprite.play(animIdle);
-                        }
-                    } else if (this.estado === 'agachado') {
-                        sprite.play(animCrouch) || sprite.play(animIdle);
-                    } else if (Math.abs(this.entidade.velocidadeX) > 10) {
-                        if (this.estado === 'correndo' && sprite.animacoes && sprite.animacoes[animRun]) {
-                            sprite.play(animRun);
-                        } else {
-                            sprite.play(animWalk);
-                        }
-                    } else {
-                        sprite.play(animIdle);
-                    }
-                } // Fecha verificação !scriptOcupado
-
-                // === ATUALIZA INVENCIBILIDADE ===
-                if (this._invencivel) {
-                    this._tempoInvencivel += deltaTime;
-                    this._tempoPiscar += deltaTime;
-
-                    // Piscar (alternando flag)
-                    if (this._tempoPiscar >= this.iframes_piscar) {
-                        this._tempoPiscar = 0;
-                        this._visivel = !this._visivel;
-
-                        // Marca entidade como piscando
-                        this.entidade._piscando = !this._visivel;
-                    }
-
-                    // Fim da invencibilidade
-                    if (this._tempoInvencivel >= this.iframes_duracao) {
-                        this._invencivel = false;
-                        this._visivel = true;
-                        this.entidade._piscando = false;
-
-                        console.log('🛡️ Invencibilidade terminou (durou', this._tempoInvencivel.toFixed(2), 's)');
-                    }
-                }
-            }
-        }
-
-        /**
-         * Método chamado quando o player recebe dano
-         * IMPORTANTE: Este método é chamado pelo sistema de combate
-         */
-        receberDano(quantidade) {
-            // Se está invencível, ignora o dano
-            if (this._invencivel) {
-                console.log('🛡️ Dano bloqueado (invencível)');
-                return 0;
-            }
-
-            console.log('💥 [Platformer] Player recebeu', quantidade, 'de dano!');
-            console.log('   Duração invencibilidade:', this.iframes_duracao, 's');
-
-            // Ativa invencibilidade
-            this._invencivel = true;
-            this._tempoInvencivel = 0;
-            this._tempoPiscar = 0;
-
-            // Toca animação de hit (se existir)
-            const sprite = this.entidade.obterComponente('SpriteComponent');
-            if (sprite && sprite.animacoes && sprite.animacoes[this.hit_animacao]) {
-                sprite.play(this.hit_animacao);
-                this._tocandoHit = true;
-                this._tempoHit = 0;
-                console.log('💥 Tocando animação:', this.hit_animacao);
-            } else if (sprite) {
-                // Se não tem animação de hit, apenas pisca vermelho
-                sprite.flashing = true;
-                sprite.flashDuration = 0.2;
-            }
-
-            // Procura o StatsRPG para aplicar o dano
-            let danoAplicado = false;
-            for (const [tipo, comp] of this.entidade.componentes.entries()) {
-                if (comp.tipo === 'ScriptComponent' && comp.instance) {
-                    const nome = comp.instance.constructor.name;
-
-                    if (nome === 'StatsRPG' && comp.instance.receberDano) {
-                        comp.instance.receberDano(quantidade);
-                        danoAplicado = true;
-                        break;
-                    }
-                }
-            }
-
-            // Se não encontrou StatsRPG, aplica dano direto no HP
-            if (!danoAplicado && this.entidade.hp !== undefined) {
-                this.entidade.hp -= quantidade;
-                console.log('   HP:', this.entidade.hp);
-            }
-
-            return quantidade;
-        }
-
-        obterEstado() { return this.estado; }
-
-        detectarParedes() {
-            const tilemapComp = this.entidade.engine.entidades.find(e => e.obterComponente('TilemapComponent'));
-            if (!tilemapComp) return;
-
-            const tilemap = tilemapComp.obterComponente('TilemapComponent');
-            const tileSize = tilemap.tileSize * tilemap.scale;
-
-            const bounds = this.entidade.obterComponente('CollisionComponent').bounds;
-
-            // Resetar flags
-            this.paredeEsq = false;
-            this.paredeDir = false;
-
-            // SENSOR CENTRAL (A solução V5)
-            // Ignora a cabeça e os pés para não colidir com emendas de chão/teto
-            const sensorMarginY = 8;
-            const sensorTop = bounds.y + sensorMarginY;
-            const sensorBottom = bounds.y + bounds.h - sensorMarginY;
-            const sensorLeft = bounds.x - 2; // Olha 2px pra esquerda
-            const sensorRight = bounds.x + bounds.w + 2; // Olha 2px pra direita
-
-            // Grid range (Otimização)
-            const startCol = Math.floor((bounds.x - tileSize) / tileSize);
-            const endCol = Math.floor((bounds.x + bounds.w + tileSize) / tileSize);
-            const startRow = Math.floor(sensorTop / tileSize);
-            const endRow = Math.floor(sensorBottom / tileSize);
-
-            for (let r = startRow; r <= endRow; r++) {
-                for (let c = startCol; c <= endCol; c++) {
-                    const tile = tilemap.getTile(c, r);
-                    if (!tile || !tile.wall) continue; // SÓ ACEITA 'isWall'
-
-                    const tileX = tilemapComp.x + c * tileSize;
-                    const tileY = tilemapComp.y + r * tileSize;
-                    const tileW = tileSize;
-                    const tileH = tileSize;
-
-                    // AABB Check contra o Sensor
-                    const overlapsY = (sensorTop < tileY + tileH && sensorBottom > tileY);
-                    if (!overlapsY) continue;
-
-                    // Check Esquerda
-                    if (tileX + tileW > sensorLeft && tileX < bounds.x) {
-                        this.paredeEsq = true;
-                    }
-
-                    // Check Direita
-                    if (tileX < sensorRight && tileX + tileW > bounds.x + bounds.w) {
-                        this.paredeDir = true;
-                    }
-                }
-            }
-        }
-    }
-`;
-        console.error('=== FULL GENERATED SCRIPT ===');
-        console.error(scriptCode);
-        console.error('=== END FULL SCRIPT ===');
-
-        // Try to find the syntax error
-        try {
-            new Function(scriptCode);
-            console.log('✅ Script syntax is valid!');
-        } catch (e) {
-            console.error('❌ SYNTAX ERROR IN GENERATED SCRIPT:', e.message);
-            console.error('Error at:', e.stack);
-
-            // Show lines around potential error
-            const lines = scriptCode.split('\n');
-            console.error('Total lines:', lines.length);
-            console.error('Line 40:', lines[39]);
-            console.error('Line 41:', lines[40]);
-            console.error('Line 42:', lines[41]);
-        }
-
-        return scriptCode;
-    }
-
+    // NOTA (2ª passagem): havia um SEGUNDO gerarGenerico() completo (~900 linhas,
+    // plataforma com wall jump) definido antes deste — código morto, pois em JS
+    // a definição posterior sobrescreve a anterior. Removido; comportamento igual.
     /**
          * Gera script genérico
          */
@@ -2914,9 +2016,10 @@ class InteractionScript {
                 const scripts = this.entidade.componentes;
                 
                 for (const [key, comp] of scripts.entries()) {
-                    if (comp.tipo === 'ScriptComponent' && comp.instancia && comp.instancia.spawn) {
+                    // comp.instance (a propriedade real; 'instancia' nunca existiu)
+                    if (comp.tipo === 'ScriptComponent' && comp.instance && comp.instance.spawn) {
                         console.log('[Combo] FloatingTextScript encontrado!');
-                        comp.instancia.spawn(texto, cor, 0, -60);
+                        comp.instance.spawn(texto, cor, 0, -60);
                         console.log('[Combo] Texto mostrado via script: ' + texto);
                         return;
                     }
@@ -3674,6 +2777,14 @@ class InteractionScript {
             "                this.entidade.y = 3000;",
             "                if (this.mostrarLog) console.log('   Teleportado para Y=3000');",
             "                break;",
+            "        }",
+            "    }",
+            "",
+            "    // Sem este handler a tecla de debug nunca fazia nada (a",
+            "    // versão da biblioteca em movimentacao/tipos o tem).",
+            "    processarInput(engine) {",
+            "        if (engine.teclaPrecionadaAgora(this.teclaAtivacao)) {",
+            "            this.simularMorte();",
             "        }",
             "    }",
             "}"

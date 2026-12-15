@@ -168,7 +168,8 @@ export default class UIComponent {
                 }
 
                 // DEBUG EDITOR: Desenhar borda se estiver selecionado para facilitar identificação
-                if (this.entidade.selecionada) {
+                // (a flag da Entidade é `selecionado`; `selecionada` nunca existiu)
+                if (this.entidade.selecionado) {
                     ctx.strokeStyle = this.renderMode === 'screen' ? '#ffff00' : '#00ffff';
                     ctx.lineWidth = 1;
                     ctx.strokeRect(x, y, el.largura || 20, el.altura || 20);
@@ -294,9 +295,11 @@ export default class UIComponent {
                 texto = texto.replace('{val:00}', String(Math.floor(val)).padStart(2, '0'));
             }
 
-            texto = texto.replace('{val}', Math.floor(val));
-            texto = texto.replace('{max}', Math.floor(max || 0));
-            texto = texto.replace('{pct}', Math.floor((val / (max || 1)) * 100) + '%');
+            // replaceAll: replace com string troca só a 1ª ocorrência
+            // ("{val}/{val}" deixava o segundo literal na tela)
+            texto = texto.replaceAll('{val}', String(Math.floor(val)));
+            texto = texto.replaceAll('{max}', String(Math.floor(max || 0)));
+            texto = texto.replaceAll('{pct}', Math.floor((val / (max || 1)) * 100) + '%');
         }
         return texto;
     }
@@ -514,7 +517,7 @@ export default class UIComponent {
                     ctx.textAlign = 'right';
                     ctx.fillText(item.qtd, slotX + slotSize - (2 * scale), slotY + slotSize - (2 * scale));
                 }
-            } else if (!inventario && this.entidade.selecionada) {
+            } else if (!inventario && this.entidade.selecionado) {
                 // Mock editor visual
                 ctx.fillStyle = '#333';
                 ctx.textAlign = 'center';
@@ -526,6 +529,7 @@ export default class UIComponent {
     serializar() {
         return {
             tipo: 'UIComponent',
+            ativo: this.ativo, // antes omitido: HUD desligado renascia ligado
             renderMode: this.renderMode,
             usarPlayerGlobal: this.usarPlayerGlobal,
             imagemSlot: this.imagemSlot,
@@ -543,12 +547,13 @@ export default class UIComponent {
             borderBottomLeft: this.borderBottomLeft,
             borderBottom: this.borderBottom,
             borderBottomRight: this.borderBottomRight,
-            elementos: this.elementos
+            elementos: this.elementos ? JSON.parse(JSON.stringify(this.elementos)) : this.elementos
         };
     }
 
     desserializar(dados) {
         const cfg = (dados && dados.config) || dados || {};
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
         this.renderMode = cfg.renderMode || 'world';
         this.usarPlayerGlobal = cfg.usarPlayerGlobal || false;
         this.imagemSlot = cfg.imagemSlot || null;
@@ -568,6 +573,6 @@ export default class UIComponent {
         this.borderBottom = cfg.borderBottom || null;
         this.borderBottomRight = cfg.borderBottomRight || null;
 
-        this.elementos = cfg.elementos || [];
+        this.elementos = cfg.elementos ? JSON.parse(JSON.stringify(cfg.elementos)) : [];
     }
 }

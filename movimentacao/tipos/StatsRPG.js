@@ -278,6 +278,9 @@ export default class StatsRPG {
      * Causa dano ao personagem
      */
     receberDano(quantidade) {
+        // Quantidade inválida: NaN envenenava hp para sempre; negativa curava acima do max
+        if (!Number.isFinite(quantidade) || quantidade <= 0) return 0;
+
         // Garante que defesa existe (fallback para 0)
         const defesaAtual = this.entidade.defesa || 0;
 
@@ -306,6 +309,8 @@ export default class StatsRPG {
      * Cura o personagem
      */
     curar(quantidade) {
+        if (!Number.isFinite(quantidade) || quantidade <= 0) return 0;
+
         const hpAntes = this.entidade.hp;
         this.entidade.hp = Math.min(this.entidade.hp + quantidade, this.entidade.hpMax);
         const curado = this.entidade.hp - hpAntes;
@@ -323,6 +328,8 @@ export default class StatsRPG {
      */
     gastarMana(quantidade) {
         if (!this.usarMana) return false;
+        // Negativa passava no saldo e somava mana acima do máximo
+        if (!Number.isFinite(quantidade) || quantidade <= 0) return false;
 
         if (this.entidade.mana >= quantidade) {
             this.entidade.mana -= quantidade;
@@ -343,6 +350,7 @@ export default class StatsRPG {
      */
     restaurarMana(quantidade) {
         if (!this.usarMana) return 0;
+        if (!Number.isFinite(quantidade) || quantidade <= 0) return 0;
 
         const manaAntes = this.entidade.mana;
         this.entidade.mana = Math.min(this.entidade.mana + quantidade, this.entidade.manaMax);
@@ -354,6 +362,7 @@ export default class StatsRPG {
      */
     ganharXP(quantidade) {
         if (!this.usarLevel) return;
+        if (!Number.isFinite(quantidade) || quantidade <= 0) return;
 
         this.entidade.xp += quantidade;
 
@@ -361,8 +370,8 @@ export default class StatsRPG {
             console.log(`✨ XP: +${quantidade} (${this.entidade.xp}/${this.entidade.xpProximo})`);
         }
 
-        // Verifica level up
-        while (this.entidade.xp >= this.entidade.xpProximo) {
+        // Verifica level up (xpProximo > 0: limiar 0 travava num loop infinito)
+        while (this.entidade.xpProximo > 0 && this.entidade.xp >= this.entidade.xpProximo) {
             this.levelUp();
         }
     }

@@ -643,8 +643,7 @@ Agora que você criou seu player, aprenda:
 
 - **[Animações](03_animacoes.md)** - Animar o player (idle, walk, jump)
 - **[Partículas](PARTICLE_SYSTEM.md)** - Adicionar efeitos (poeira ao correr)
-- **[Combate](COMBAT_SYSTEM.md)** - Implementar ataque e dano
-- **[Inimigos](ENEMY_AI.md)** - Criar inimigos que seguem o player
+<!-- Guias de combate/inimigos não existem no repo (links mortos removidos) -->
 
 ---
 

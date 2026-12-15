@@ -107,14 +107,15 @@ export class EditorSpriteSheet {
             if (file) this.carregarImagem(file);
         };
 
-        // Grid
+        // Grid — clamp >= 1: valor negativo passava no || e o loop da
+        // grade (x += w) nunca terminava, congelando a aba.
         this.inputWidth.onchange = () => {
-            this.spriteTemp.larguraFrame = parseInt(this.inputWidth.value) || 32;
+            this.spriteTemp.larguraFrame = Math.max(1, parseInt(this.inputWidth.value) || 32);
             this.desenharEditor();
             this.atualizarInfoImagem();
         };
         this.inputHeight.onchange = () => {
-            this.spriteTemp.alturaFrame = parseInt(this.inputHeight.value) || 32;
+            this.spriteTemp.alturaFrame = Math.max(1, parseInt(this.inputHeight.value) || 32);
             this.desenharEditor();
             this.atualizarInfoImagem();
         };
@@ -137,16 +138,24 @@ export class EditorSpriteSheet {
         reader.onload = (e) => {
             this.spriteTemp.setSource(e.target.result);
 
-            // Wait load
+            // Espera o load com saída: arquivo indecodificável (complete
+            // com naturalWidth 0 / onerror) girava requestAnimationFrame
+            // para sempre, mesmo com o modal fechado.
+            const img = this.spriteTemp.imagem;
+            let tentativas = 0;
             const wait = () => {
-                if (this.spriteTemp.imagem.complete && this.spriteTemp.imagem.naturalWidth > 0) {
+                if (img.complete && img.naturalWidth > 0) {
                     this.spriteTemp.carregada = true;
                     this.mostrarEditorCanvas();
                     this.desenharEditor();
+                } else if (img.complete || ++tentativas > 300) {
+                    console.error('[EditorSpriteSheet] Imagem não carregou (arquivo inválido ou corrompido).');
+                    this.editor?.log?.('Não foi possível carregar a imagem.', 'error');
                 } else {
                     requestAnimationFrame(wait);
                 }
             };
+            if (img) img.onerror = () => { tentativas = 999; };
             wait();
         };
         reader.readAsDataURL(file);

@@ -25,11 +25,9 @@ export class EntidadeFactory {
         const entidade = new Entidade(id, nomeInicial, x, y);
         entidade.tipo = tipo || 'objeto'; // Garante que o tipo seja definido
 
-        // Redundância para garantir
-        entidade.x = x;
-        entidade.y = y;
-        entidade.startX = x;
-        entidade.startY = y;
+        // NOTA: não reatribuir x/y/startX/startY aqui — o construtor já os
+        // define com sanitização (x || 0); reatribuir o argumento cru
+        // ressuscitava NaN que o construtor tinha removido.
 
         // Configuração Padrão
         entidade.largura = 64;

@@ -4,6 +4,7 @@ export default class KillZoneComponent {
         this.entidade = entidade;
         this.tipo = 'KillZoneComponent';
         this.nome = 'Area de Morte';
+        this.ativo = true; // desliga a zona (antes não existia este campo)
 
         // Configuração
         this.resetPosition = { x: 0, y: 0 }; // Ponto de respawn
@@ -37,6 +38,8 @@ export default class KillZoneComponent {
     }
 
     atualizar(entidade, dt) {
+        if (this.ativo === false) return;
+
         // Garantir referência
         if (!this.entidade) this.entidade = entidade;
 
@@ -51,7 +54,7 @@ export default class KillZoneComponent {
 
         // Se for linha global, verificamos a posição Y do player a todo momento
         if (this.globalLine && this.entidade && this.entidade.engine) {
-            const player = this.entidade.engine.entidades.find(e => e.tipo === 'player' || e.nome === 'Player');
+            const player = this.entidade.engine.entidades.find(e => e.tipo === 'player' || e.nome === 'Player' || e.nome === 'player' || (e.tags && e.tags.some(t => String(t).toLowerCase() === 'player')));
 
             if (player) {
                 // DEBUG
@@ -71,10 +74,11 @@ export default class KillZoneComponent {
 
     // Chamado pelo CollisionComponent (Modo Trigger / Local)
     onTriggerEnter(outraEntidade) {
+        if (this.ativo === false) return;
         if (this.globalLine) return; // Se é global, ignora trigger local pra não duplicar (opcional)
         if (!outraEntidade) return;
 
-        const isPlayer = outraEntidade.tipo === 'player' || outraEntidade.nome === 'Player';
+        const isPlayer = outraEntidade.tipo === 'player' || outraEntidade.nome === 'Player' || outraEntidade.nome === 'player' || (outraEntidade.tags && outraEntidade.tags.some(t => String(t).toLowerCase() === 'player'));
 
         if (isPlayer) {
             this.executarMorte(outraEntidade);
@@ -149,9 +153,14 @@ export default class KillZoneComponent {
                 return; // Para aqui, o script de morte cuida do resto
             }
 
-            // PRIORIDADE 2: Método player.morrer() (RespawnScript)
-            if (typeof player.morrer === 'function') {
-                console.log('[KillZone] Método player.morrer() encontrado. Delegando...');
+            // PRIORIDADE 2: Método player.morrer() SUBSTITUÍDO (RespawnScript)
+            // Só delega se morrer for propriedade DA INSTÂNCIA (atribuída
+            // por RespawnScript: this.entidade.morrer = aoMorrer.bind(...)).
+            // Entidade.morrer() base existe em todo player, então delegar
+            // sempre fazia esta prioridade vencer — o resetPosition desta
+            // zona era ignorado e scripts com onDeath nunca eram chamados.
+            if (Object.prototype.hasOwnProperty.call(player, 'morrer') && typeof player.morrer === 'function') {
+                console.log('[KillZone] Método player.morrer() substituído encontrado. Delegando...');
                 player.morrer();
                 return; // NÃO faz ressurgimento manual. O script de morte cuida disso.
             }
@@ -175,24 +184,28 @@ export default class KillZoneComponent {
                 // Delegar para o script (ele controla o tempo e chama o callback)
                 console.log('[KillZone] Delegando morte para script customizado');
 
-                // Visual Debug (Temporário)
-                const debug = document.createElement('div');
-                debug.innerText = 'Death Script Active!';
-                debug.style.cssText = 'position:fixed;top:10px;left:50%;background:green;color:white;padding:5px;z-index:99999;font-size:20px;';
-                document.body.appendChild(debug);
-                setTimeout(() => debug.remove(), 2000);
+                // Visual Debug (Temporário) — guardado: sem DOM não quebra a morte
+                if (typeof document !== 'undefined' && document.body) {
+                    const debug = document.createElement('div');
+                    debug.innerText = 'Death Script Active!';
+                    debug.style.cssText = 'position:fixed;top:10px;left:50%;background:green;color:white;padding:5px;z-index:99999;font-size:20px;';
+                    document.body.appendChild(debug);
+                    setTimeout(() => debug.remove?.(), 2000);
+                }
 
                 customScript.onDeath(this, doRespawn);
             } else {
                 // Fallback: Respawn imediato
                 console.log('[KillZone] Sem script de morte, respawn imediato');
 
-                // Visual Debug (Temporário)
-                const debug = document.createElement('div');
-                debug.innerText = 'No Death Script Found (Using Fallback)';
-                debug.style.cssText = 'position:fixed;top:10px;left:50%;background:red;color:white;padding:5px;z-index:99999;font-size:20px;';
-                document.body.appendChild(debug);
-                setTimeout(() => debug.remove(), 2000);
+                // Visual Debug (Temporário) — guardado, idem acima
+                if (typeof document !== 'undefined' && document.body) {
+                    const debug = document.createElement('div');
+                    debug.innerText = 'No Death Script Found (Using Fallback)';
+                    debug.style.cssText = 'position:fixed;top:10px;left:50%;background:red;color:white;padding:5px;z-index:99999;font-size:20px;';
+                    document.body.appendChild(debug);
+                    setTimeout(() => debug.remove?.(), 2000);
+                }
 
                 doRespawn();
             }
@@ -245,7 +258,9 @@ export default class KillZoneComponent {
             // Para cobrir a tela, desenhamos de Camera.x a Camera.x + Width
 
             const startX = camera.x;
-            const endX = camera.x + ctx.canvas.width; // Assumindo zoom 1
+            // Largura visível em mundo = canvas/zoom (zoom 1 assumido antes
+            // cortava a linha pela metade com zoom 2).
+            const endX = camera.x + ctx.canvas.width / (camera.zoom || 1);
 
             ctx.save();
             ctx.beginPath();
@@ -273,18 +288,20 @@ export default class KillZoneComponent {
             resetX: this.resetPosition.x,
             resetY: this.resetPosition.y,
             destroyPlayer: this.destroyPlayer,
-            globalLine: this.globalLine
+            globalLine: this.globalLine,
+            ativo: this.ativo
         };
     }
 
     desserializar(dados) {
         // Robustez: aceita flat ou config-wrapped
-        const cfg = dados.config || dados;
+        const cfg = (dados && dados.config) || dados || {};
 
         this.resetPosition.x = Number(cfg.resetX) || 0;
         this.resetPosition.y = Number(cfg.resetY) || 0;
         this.destroyPlayer = !!cfg.destroyPlayer;
         this.globalLine = !!cfg.globalLine;
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
 
         // Log para debug
         console.log('[KillZone] Deserialized:', this.resetPosition, 'Global:', this.globalLine, 'Destroy:', this.destroyPlayer);

@@ -23,8 +23,8 @@ class Entidade {
         this.noChao = false;
         this.solido = false;
 
-        this.startX = x; // Spawn Point
-        this.startY = y;
+        this.startX = this.x; // Spawn Point (sanitizado, não o argumento cru)
+        this.startY = this.y;
 
         this.componentes = new Map();
         this.tags = []; // Tags para identificação (ex: 'player', 'inimigo')
@@ -66,8 +66,11 @@ class Entidade {
 
     removerComponente(tipo) {
         const comp = this.componentes.get(tipo);
-        if (comp && comp.destruir) {
-            comp.destruir();
+        if (comp) {
+            // destruir() é o padrão atual; onDestroy é o legado (ainda
+            // usado por alguns componentes/scripts) — chama um dos dois.
+            if (comp.destruir) comp.destruir();
+            else if (comp.onDestroy) comp.onDestroy();
         }
         this.componentes.delete(tipo);
     }
@@ -135,8 +138,9 @@ class Entidade {
 
         // (Velocidade será aplicada DEPOIS da colisão)
 
-        // Proteção NaN Física (Silenciosa)
-        if (isNaN(this.y)) {
+        // Proteção NaN Física (Silenciosa) — testa os dois eixos: só
+        // olhar y deixava x=NaN (ex.: velocidadeX=NaN) sem recuperação.
+        if (isNaN(this.x) || isNaN(this.y)) {
             this.x = this.startX || 0;
             this.y = this.startY || 0;
             this.velocidadeY = 0;
@@ -164,8 +168,8 @@ class Entidade {
                 try {
                     componente.atualizar(this, deltaTime);
 
-                    // Proteção NaN Pós-Componente
-                    if (isNaN(this.y)) {
+                    // Proteção NaN Pós-Componente (os dois eixos, idem acima)
+                    if (isNaN(this.x) || isNaN(this.y)) {
                         this.x = this.startX || 0;
                         this.y = this.startY || 0;
                         this.velocidadeY = 0;
@@ -262,10 +266,16 @@ class Entidade {
         ctx.globalAlpha = alphaFinal;
 
         // Renderiza cada componente visual
+        // try/catch por componente (como no atualizar): um draw que lança
+        // não pode abortar o frame nem vazar o save/restore do ctx.
         for (const componente of this.componentes.values()) {
             if (componente.renderizar) {
-                const resultado = componente.renderizar(renderizador, this.x, this.y, this.largura, this.altura, this.rotacao);
-                if (resultado) desenhou = true;
+                try {
+                    const resultado = componente.renderizar(renderizador, this.x, this.y, this.largura, this.altura, this.rotacao);
+                    if (resultado) desenhou = true;
+                } catch (err) {
+                    console.error(`Erro render comp: ${componente.constructor.name}`, err);
+                }
             }
         }
         ctx.restore();
@@ -399,7 +409,7 @@ class Entidade {
             cor: this.cor,
             opacidade: this.opacidade,
             visivel: this.visivel,
-            tags: this.tags,
+            tags: [...this.tags], // cópia: não entregar a referência interna
             componentes: componentesSerializados
         };
     }
@@ -495,9 +505,10 @@ class Entidade {
     }
 
     destruir() {
-        // Limpar componentes
+        // Limpar componentes (destruir() atual; onDestroy() legado)
         for (const componente of this.componentes.values()) {
             if (componente.destruir) componente.destruir();
+            else if (componente.onDestroy) componente.onDestroy();
         }
         this.componentes.clear();
         this.engine = null;

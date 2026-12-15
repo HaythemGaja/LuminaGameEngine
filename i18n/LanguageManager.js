@@ -104,13 +104,15 @@ class LanguageManager {
     t(key, defaultValue = null) {
         const translation = this.translations[this.currentLanguage]?.[key];
 
-        if (translation) {
+        // !== undefined: tradução vazia ('') é válida e não pode cair
+        // no fallback (latente hoje — sem valores vazios nos dados)
+        if (translation !== undefined) {
             return translation;
         }
 
         // Fallback para idioma padrão
         const fallback = this.translations[this.defaultLanguage]?.[key];
-        if (fallback) {
+        if (fallback !== undefined) {
             console.warn(`[i18n] Translation missing for '${key}' in ${this.currentLanguage}, using default`);
             return fallback;
         }

@@ -101,6 +101,24 @@ class Engine {
             this.entidades[index].engine = null;
             this.entidades.splice(index, 1);
             this._sortDirty = true;  // Marca para re-sort
+
+            // Libera recursos dos componentes (sons, listeners globais...):
+            // sem isto, remover pelo engine deixava música tocando e
+            // listeners de diálogo/objeto registrados para sempre.
+            // NÃO chamamos entidade.destruir(): ele limpa o Map de
+            // componentes e quebraria o undo (CmdDeleteEntity re-adiciona
+            // o mesmo objeto). Os hooks são idempotentes o bastante para
+            // um re-add via iniciar().
+            if (entidade.componentes) {
+                for (const comp of entidade.componentes.values()) {
+                    try {
+                        if (comp.destruir) comp.destruir();
+                        else if (comp.onDestroy) comp.onDestroy();
+                    } catch (e) {
+                        console.error('[Engine] Erro ao destruir componente ao remover entidade:', e);
+                    }
+                }
+            }
         }
     }
 
@@ -117,7 +135,13 @@ class Engine {
      */
     atualizar(deltaTime) {
         // Se não estiver simulando, não atualiza lógica de jogo (física, scripts)
-        if (!this.simulado) return;
+        // Mas limpa as teclas de borda (pressionada/liberada): sem isto, uma
+        // tecla pressionada no modo edição disparava no primeiro frame do Play.
+        if (!this.simulado) {
+            this.input.teclasPrecionadas = {};
+            this.input.teclasLiberadas = {};
+            return;
+        }
 
         this.tempoJogo += deltaTime;
         this.stats.entidadesAtualizadas = 0;  // Reset contador
@@ -125,11 +149,16 @@ class Engine {
         // ==========================================
         // OTIMIZAÇÃO: Update Culling (Opcional)
         // ==========================================
+        // Itera sobre uma cópia: componentes podem remover entidades
+        // (morte, coleta, kill zone) durante o próprio atualizar, e
+        // mutar o array ao vivo faria o iterador pular a próxima entidade.
+        const listaAtualizacao = [...this.entidades];
+
         if (this.enableUpdateCulling) {
             // Encontra player ou câmera como ponto de referência
             const refX = this.camera ? this.camera.x + (this.camera.canvasWidth / (2 * this.camera.zoom)) : 0;
 
-            for (const entidade of this.entidades) {
+            for (const entidade of listaAtualizacao) {
                 if (!entidade.atualizar) continue;
 
                 // Entidades sempre atualizadas (críticas)
@@ -153,7 +182,7 @@ class Engine {
             }
         } else {
             // Modo normal: atualiza tudo
-            for (const entidade of this.entidades) {
+            for (const entidade of listaAtualizacao) {
                 if (entidade.atualizar) {
                     entidade.atualizar(deltaTime);
                     this.stats.entidadesAtualizadas++;
@@ -217,6 +246,7 @@ class Engine {
             this.camera.aplicarTransformacao(ctx);
         }
 
+        try {
         for (const entidade of this.entidades) {
             if (!entidade.renderizar) continue;
 
@@ -238,10 +268,12 @@ class Engine {
             entidade.renderizar(this.renderizador);
             this.stats.entidadesRenderizadas++;
         }
-
-        // Remover transformação para outros elementos de UI fixos se houver
-        if (this.camera) {
-            this.camera.removerTransformacao(ctx);
+        } finally {
+            // Remover transformação para outros elementos de UI fixos se houver
+            // (finally: um componente que lança não pode vazar o save da câmera)
+            if (this.camera) {
+                this.camera.removerTransformacao(ctx);
+            }
         }
 
         // Renderizar iluminação (se o sistema estiver vinculado)
@@ -496,7 +528,11 @@ class Engine {
      */
     async iniciarPlayMode(state) {
         this.parar();
-        this.entidades = [];
+        // Libera componentes das entidades descartadas (mesma limpeza de
+        // removerEntidade) em vez de simplesmente soltar o array.
+        for (const entidade of [...this.entidades]) {
+            this.removerEntidade(entidade);
+        }
         this.simulado = true;
 
         // Aqui poderia haver lógica de deserialização se a Engine fosse responsável por isso

@@ -167,10 +167,13 @@ export class EditorAudio {
             inpReplace.addEventListener('change', (e) => {
                 const file = e.target.files[0];
                 if (file && this.selectedAsset) {
+                    // Captura o asset AGORA: trocar a seleção durante a
+                    // leitura fazia o áudio sobrescrever o asset errado
+                    const assetAlvo = this.selectedAsset;
                     const reader = new FileReader();
                     reader.onload = (evt) => {
                         const result = evt.target.result;
-                        this.editor.assetManager.atualizarAsset(this.selectedAsset.id, { source: result });
+                        this.editor.assetManager.atualizarAsset(assetAlvo.id, { source: result });
                         this.editor.log(`Arquivo de áudio substituído: ${file.name}`, 'success');
                         this.pararPreview();
                     };
@@ -233,8 +236,8 @@ export class EditorAudio {
             item.innerHTML = `
                 <div style="font-size:16px;">🎵</div>
                 <div style="flex:1; overflow:hidden;">
-                    <div style="font-size:12px; color:${isSelected ? '#fff' : '#ddd'}; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${asset.nome}</div>
-                    <div style="font-size:10px; color:${isSelected ? '#eee' : '#666'};">${asset.id}</div>
+                    <div style="font-size:12px; color:${isSelected ? '#fff' : '#ddd'}; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${String(asset.nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                    <div style="font-size:10px; color:${isSelected ? '#eee' : '#666'};">${String(asset.id).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
                 </div>
             `;
 

@@ -123,10 +123,14 @@ class ConfiguradorPlayer {
 
         for (const [nome, valor] of Object.entries(params)) {
             const id = `param-${nome}`;
+            // Parâmetros de tecla são STRINGS (' ', 'Shift'): input number
+            // + parseFloat os transformava em NaN e o pulo/dash/corrida
+            // nunca disparava. Texto para strings, número para números.
+            const isNum = typeof valor === 'number';
             html += `
                 <div class="parametro-grupo">
                     <label>${this.formatarNomeParametro(nome)}:</label>
-                    <input type="number" id="${id}" value="${valor}" step="${typeof valor === 'number' && valor < 10 ? '0.1' : '10'}" />
+                    <input type="${isNum ? 'number' : 'text'}" id="${id}" value="${valor}" step="${isNum ? (valor < 10 ? '0.1' : '10') : '1'}" />
                 </div>
             `;
         }
@@ -163,11 +167,13 @@ class ConfiguradorPlayer {
         const movimentacao = this.tiposMovimentacao[this.tipoAtual]();
         const params = movimentacao.obterParametros();
 
-        // Atualiza parâmetros com valores da interface
+        // Atualiza parâmetros com valores da interface.
+        // parseFloat só em parâmetro numérico (default number): os de
+        // tecla são strings e parseFloat(' ') === NaN matava o binding.
         for (const nome of Object.keys(params)) {
             const input = document.getElementById(`param-${nome}`);
             if (input) {
-                const valor = parseFloat(input.value);
+                const valor = typeof params[nome] === 'number' ? parseFloat(input.value) : input.value;
                 movimentacao.definirParametro(nome, valor);
             }
         }

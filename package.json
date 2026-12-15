@@ -39,7 +39,7 @@
     },
     "homepage": "https://github.com/uareke/LuminaGameEngine#readme",
     "engines": {
-        "node": ">=14.0.0"
+        "node": ">=20.19.0"
     },
     "files": [
         "main.js",
@@ -52,6 +52,8 @@
         "movimentacao/",
         "player/",
         "sistemas/",
+        "js/",
+        "i18n/",
         "css/",
         "assets/",
         "README.md",

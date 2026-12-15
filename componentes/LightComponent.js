@@ -136,16 +136,19 @@ class LightComponent {
         const cfg = (dados && dados.config) || dados || {};
         this.tipoLuz = cfg.tipoLuz || 'point';
         this.cor = cfg.cor || '#ffdd88';
-        this.intensidade = cfg.intensidade !== undefined ? cfg.intensidade : 1.0;
-        this.raio = cfg.raio || 200;
+        // !== undefined (não ||): zeros válidos (raio 0, cone 0, flicker 0)
+        // eram ressuscitados para os defaults a cada load. Finite guard
+        // em intensidade: NaN envenenava o gradiente para sempre.
+        this.intensidade = Number.isFinite(cfg.intensidade) ? cfg.intensidade : 1.0;
+        this.raio = cfg.raio !== undefined ? cfg.raio : 200;
         this.atenuacao = cfg.atenuacao !== undefined ? cfg.atenuacao : 1.0;
         this.angulo = cfg.angulo || 0;
-        this.coneAngulo = cfg.coneAngulo || 45;
+        this.coneAngulo = cfg.coneAngulo !== undefined ? cfg.coneAngulo : 45;
         this.offsetX = cfg.offsetX || 0;
         this.offsetY = cfg.offsetY || 0;
         this.flickering = cfg.flickering || false;
-        this.flickerSpeed = cfg.flickerSpeed || 5.0;
-        this.flickerAmount = cfg.flickerAmount || 0.2;
+        this.flickerSpeed = cfg.flickerSpeed !== undefined ? cfg.flickerSpeed : 5.0;
+        this.flickerAmount = cfg.flickerAmount !== undefined ? cfg.flickerAmount : 0.2;
         this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
     }
 }

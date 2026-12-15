@@ -166,8 +166,9 @@ class ScriptComponent {
                 }
             }
 
-            // Atualizar
-            if (this.instance.atualizar) {
+            // Atualizar (re-testar instance: o catch do processarInput
+            // acima pode tê-la anulado — reler null.atualizar lançava)
+            if (this.instance && this.instance.atualizar) {
                 try {
                     this.instance.atualizar(deltaTime);
                 } catch (e) {
@@ -201,9 +202,26 @@ class ScriptComponent {
     /**
      * HOOKS DE FÍSICA (Proxy para a instância do script)
      */
+    // Proxy de ciclo de vida: Entidade.iniciar() chama comp.iniciar() —
+    // sem este proxy, o iniciar() do script do usuário nunca rodava
+    // (ex.: StatsRPG/MorteAnimacao dos templates dependem dele).
+    iniciar() {
+        if (this.instance && typeof this.instance.iniciar === 'function') {
+            try { this.instance.iniciar(); } catch (e) { console.error('Script Runtime [iniciar]:', e); }
+        }
+    }
+
     onTriggerEnter(outro) {
         if (this.instance && this.instance.onTriggerEnter) {
             try { this.instance.onTriggerEnter(outro); } catch (e) { console.error('Script Runtime [onTriggerEnter]:', e); }
+        }
+    }
+
+    // Proxy que faltava: Collision dispara onTriggerStay, mas sem este
+    // método o hook do usuário era inalcançável.
+    onTriggerStay(outro) {
+        if (this.instance && this.instance.onTriggerStay) {
+            try { this.instance.onTriggerStay(outro); } catch (e) { console.error('Script Runtime [onTriggerStay]:', e); }
         }
     }
 
@@ -252,9 +270,11 @@ class ScriptComponent {
     }
 
     desserializar(dados) {
-        this.source = dados.source || '';
-        this.scriptName = dados.scriptName || 'Script Personalizado'; // Restaurar nome
-        this.propsIniciais = dados.props || {};
+        // Unwrap {config} como os outros 14 componentes (único gap restante)
+        const cfg = (dados && dados.config) || dados || {};
+        this.source = cfg.source || '';
+        this.scriptName = cfg.scriptName || 'Script Personalizado'; // Restaurar nome
+        this.propsIniciais = cfg.props || {};
 
         // COMPILAÇÃO IMEDIATA: Garante que o script esteja pronto para rodar assim que carregar
         if (this.source && this.entidade) {
@@ -263,10 +283,25 @@ class ScriptComponent {
     }
 
     /**
-     * Destrói o componente
+     * Destrói o componente: chama o hook de limpeza do script
+     * (onDestroy dos templates, ou destruir de scripts do usuário)
+     * antes de soltar a instância. A instância NÃO é anulada:
+     * Engine.removerEntidade chama destruir() também no caminho de
+     * delete-com-undo do editor, e o objeto volta via reiniciar()
+     * (iniciar() proxy acima rearma o script).
      */
     destruir() {
-        this.instance = null;
+        if (this.instance) {
+            try {
+                if (typeof this.instance.onDestroy === 'function') {
+                    this.instance.onDestroy();
+                } else if (typeof this.instance.destruir === 'function') {
+                    this.instance.destruir();
+                }
+            } catch (e) {
+                console.error('Script Runtime [onDestroy]:', e);
+            }
+        }
     }
 }
 

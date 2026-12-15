@@ -59,8 +59,12 @@ export default class ParallaxComponent {
         this.layers.forEach(layer => {
             if (!layer.assetId || layer.opacity <= 0) return;
 
-            let img = layer.image;
-            if (!img && assetManager) {
+            // Imagem sem width (ex.: {} vindo do JSON de um clone) não é
+            // imagem: tratá-la como ausente força o reload via asset.
+            // E quando o asset resolve, ele vence o cache — trocar o
+            // assetId da layer não pode continuar desenhando a imagem antiga.
+            let img = (layer.image && layer.image.width) ? layer.image : null;
+            if (assetManager) {
                 const asset = assetManager.obterAsset(layer.assetId);
                 if (asset) {
                     if (!asset.imagem && asset.source) {
@@ -152,12 +156,18 @@ export default class ParallaxComponent {
             ctx.restore();
         });
         ctx.restore();
-        return desenhouAlgo;
+        // Camada com asset ainda carregando conta como "desenhou": sem
+        // isto, Entidade.renderizar desenhava o retângulo rosa de fallback
+        // atrás do parallax durante o load (SpriteComponent já fazia isto).
+        return desenhouAlgo || this.layers.some(l => l.assetId && l.opacity > 0);
     }
 
     clonar() {
         const novo = new ParallaxComponent(null);
         novo.layers = JSON.parse(JSON.stringify(this.layers));
+        // layer.image (um Image de verdade) vira {} no JSON: o clone
+        // guardava esse {} e o render tentava desenhá-lo — zera p/ recarregar.
+        novo.layers.forEach(l => { l.image = null; });
         return novo;
     }
 
@@ -184,10 +194,20 @@ export default class ParallaxComponent {
 
     desserializar(dados) {
         const cfg = (dados && dados.config) || dados || {};
-        this.layers = cfg.layers || [];
+        // Cópia profunda sem image: o array do save não pode ser mutado
+        // pelo componente (defaults preenchidos abaixo) nem vice-versa,
+        // e um Image serializado em JSON ({}) não é uma imagem válida.
+        this.layers = cfg.layers ? JSON.parse(JSON.stringify(cfg.layers)) : [];
         this.layers.forEach(l => {
+            l.image = null;
             if (l.repeatX === undefined) l.repeatX = true;
             if (l.repeatY === undefined) l.repeatY = false;
+            // Defaults de addLayer p/ layers mínimas (legado/editadas à
+            // mão): sem speedY, scrollY virava NaN e a camada sumia.
+            if (l.speedX === undefined) l.speedX = 0.5;
+            if (l.speedY === undefined) l.speedY = 0.5;
+            if (l.opacity === undefined) l.opacity = 1;
+            if (l.scale === undefined) l.scale = 1;
         });
     }
 }

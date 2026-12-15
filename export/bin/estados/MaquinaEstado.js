@@ -23,7 +23,17 @@ class MaquinaEstado {
      */
     definirEstadoInicial(nome) {
         if (this.estados.has(nome)) {
+            // Se a entidade já está vinculada, entra no novo estado (e sai
+            // do anterior): ordem entidade→estado inicial não pode deixar
+            // o estado sem nunca ter "entrado" (definirEntidade só dispara
+            // entrar se o estado já existia).
+            if (this.estadoAtual && this.entidade) {
+                this.estadoAtual.sair(this.entidade);
+            }
             this.estadoAtual = this.estados.get(nome);
+            if (this.entidade) {
+                this.estadoAtual.entrar(this.entidade);
+            }
         }
         return this;
     }

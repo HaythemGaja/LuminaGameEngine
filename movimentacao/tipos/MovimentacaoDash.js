@@ -74,9 +74,14 @@ class MovimentacaoDash extends Movimentacao {
 
                 // Define direção do dash
                 if (ent.velocidadeX === 0 && ent.velocidadeY === 0) {
-                    // Dash para frente se não houver input
-                    ent.direcaoDashX = 0;
-                    ent.direcaoDashY = 1;
+                    // Sem input neste frame: usa a ÚLTIMA direção de
+                    // movimento (gravada no processarInput); sem nenhuma,
+                    // para baixo. Antes era sempre para baixo, ignorando
+                    // para onde o jogador estava virado.
+                    if (!ent.direcaoDashX && !ent.direcaoDashY) {
+                        ent.direcaoDashX = 0;
+                        ent.direcaoDashY = 1;
+                    }
                 } else {
                     // Normaliza direção
                     const magnitude = Math.sqrt(ent.velocidadeX ** 2 + ent.velocidadeY ** 2);
@@ -86,6 +91,14 @@ class MovimentacaoDash extends Movimentacao {
             },
             aoAtualizar: (ent, dt) => {
                 ent.tempoDash -= dt;
+
+                // Cooldown também anda durante o dash (como na versão
+                // gerada): fica pronto cooldownDash após o INÍCIO do dash,
+                // não após o fim.
+                if (!ent.dashDisponivel) {
+                    ent.tempoCooldown -= dt;
+                    if (ent.tempoCooldown <= 0) ent.dashDisponivel = true;
+                }
 
                 // Move com velocidade do dash
                 ent.x += ent.direcaoDashX * velocidadeDash * dt;
@@ -102,16 +115,19 @@ class MovimentacaoDash extends Movimentacao {
             .definirEntidade(entidade);
 
         // Transições
+        // ORDEM IMPORTA (verificarTransicoes pega a 1ª que casa): o dash
+        // de 'parado' ANTES de andando — senão, apertar direção+dash parado
+        // virava só andar e o dash (edge-triggered) se perdia no frame.
+        this.maquinaEstado.adicionarTransicao('parado', 'dash', (ent) => {
+            return ent.iniciouDash;
+        });
+
         this.maquinaEstado.adicionarTransicao('parado', 'andando', (ent) => {
             return ent.velocidadeX !== 0 || ent.velocidadeY !== 0;
         });
 
         this.maquinaEstado.adicionarTransicao('andando', 'parado', (ent) => {
             return ent.velocidadeX === 0 && ent.velocidadeY === 0;
-        });
-
-        this.maquinaEstado.adicionarTransicao('parado', 'dash', (ent) => {
-            return ent.iniciouDash;
         });
 
         this.maquinaEstado.adicionarTransicao('andando', 'dash', (ent) => {
@@ -163,6 +179,13 @@ class MovimentacaoDash extends Movimentacao {
 
         entidade.velocidadeX = vx;
         entidade.velocidadeY = vy;
+
+        // Grava a última direção de movimento (facing p/ dash sem input)
+        if (vx !== 0 || vy !== 0) {
+            const magnitude = Math.sqrt(vx ** 2 + vy ** 2);
+            entidade.direcaoDashX = vx / magnitude;
+            entidade.direcaoDashY = vy / magnitude;
+        }
 
         // Verifica dash
         if (input.teclaPrecionadaAgora(teclaDash) && entidade.dashDisponivel) {

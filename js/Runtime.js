@@ -18,6 +18,7 @@ import ItemComponent from '../componentes/ItemComponent.js';
 import LightComponent from '../componentes/LightComponent.js';
 import ScriptComponent from '../componentes/ScriptComponent.js';
 import CameraFollowComponent from '../componentes/CameraFollowComponent.js';
+import SoundComponent from '../componentes/SoundComponent.js'; // faltava no registry: sons eram descartados com warn
 
 /**
  * Runtime - Gerencia a execução do jogo exportado (Web Player)
@@ -95,7 +96,8 @@ class Runtime {
             'ItemComponent': ItemComponent,
             'LightComponent': LightComponent,
             'ScriptComponent': ScriptComponent,
-            'CameraFollowComponent': CameraFollowComponent
+            'CameraFollowComponent': CameraFollowComponent,
+            'SoundComponent': SoundComponent
         };
 
         // Escuta resize
@@ -146,9 +148,10 @@ class Runtime {
     }
 
     async loadProjectData(projeto) {
-        // Configuração global de suavização (se existir no projeto)
-        if (projeto.config && this.engine.renderizador && typeof this.engine.renderizador.setImageSmoothing === 'function') {
-            this.engine.renderizador.setImageSmoothing(!!projeto.config.imageSmoothing);
+        // Configuração global de suavização (só se o projeto a declarar:
+        // !!undefined forçava OFF sempre que config existia)
+        if (projeto.config && typeof projeto.config.imageSmoothing === 'boolean' && this.engine.renderizador && typeof this.engine.renderizador.setImageSmoothing === 'function') {
+            this.engine.renderizador.setImageSmoothing(projeto.config.imageSmoothing);
         }
 
         // 1. Setup AssetManager Mock and Inject into Renderer
@@ -216,13 +219,22 @@ class Runtime {
         }
 
         // 3. Load Scene Settings
-        if (projeto.cena) {
-            if (projeto.cena.corFundo) this.engine.corFundo = projeto.cena.corFundo;
-            if (projeto.cena.iluminacaoGlobal && this.engine.globalIllumination) {
-                this.engine.globalIllumination.habilitado = projeto.cena.iluminacaoGlobal.habilitado;
-                this.engine.globalIllumination.corAmbiente = projeto.cena.iluminacaoGlobal.corAmbiente;
-                this.engine.globalIllumination.intensidade = projeto.cena.iluminacaoGlobal.intensidade;
+        // O editor salva sceneConfig.backgroundColor (não cena.corFundo,
+        // que nunca existiu nos saves) — e a cor vai no Renderizador,
+        // não em engine.corFundo (propriedade que ninguém lê).
+        const corFundoCena = (projeto.sceneConfig && projeto.sceneConfig.backgroundColor)
+            || (projeto.cena && projeto.cena.corFundo);
+        if (corFundoCena && this.engine.renderizador) {
+            if (typeof this.engine.renderizador.definirCorFundo === 'function') {
+                this.engine.renderizador.definirCorFundo(corFundoCena);
+            } else {
+                this.engine.renderizador.corFundo = corFundoCena;
             }
+        }
+        if (projeto.cena && projeto.cena.iluminacaoGlobal && this.engine.globalIllumination) {
+            this.engine.globalIllumination.habilitado = projeto.cena.iluminacaoGlobal.habilitado;
+            this.engine.globalIllumination.corAmbiente = projeto.cena.iluminacaoGlobal.corAmbiente;
+            this.engine.globalIllumination.intensidade = projeto.cena.iluminacaoGlobal.intensidade;
         }
 
         // 4. Create Entities
@@ -247,13 +259,18 @@ class Runtime {
                     let componentsToList = [];
 
                     if (Array.isArray(entData.componentes)) {
+                        const keysUsadas = new Set();
                         entData.componentes.forEach((c, index) => {
                             // FIX: Ensure unique ID for Scripts to prevent overwriting
+                            // (dois scripts de MESMA classe colidiam na chave
+                            // Script_<nome> e o 2º sobrescrevia o 1º no Map)
                             let key = c.tipo;
                             if (c.tipo === 'ScriptComponent') {
                                 // Default to scriptName if avail, else index
                                 key = c.scriptName ? `Script_${c.scriptName}` : `ScriptComponent_${index}`;
                             }
+                            if (keysUsadas.has(key)) key = `${key}_${index}`;
+                            keysUsadas.add(key);
                             componentsToList.push({ key: key, data: c });
                         });
                     } else {
@@ -333,8 +350,13 @@ class Runtime {
                     }
                 }
 
-                // Atualizar max ID global
-                const numericId = parseInt(ent.id.replace(/\D/g, '')); // extrai numeros
+                // Iniciar componentes DEPOIS de carregados (autoplay de som,
+                // diálogo, iniciar() de scripts): adicionarEntidade chamou
+                // iniciar() antes de os componentes existirem (passo vazio).
+                if (typeof ent.iniciar === 'function') ent.iniciar();
+
+                // Atualizar max ID global (ent.id pode vir ausente de saves antigos)
+                const numericId = parseInt(String(ent.id || '').replace(/\D/g, '')); // extrai numeros
                 if (!isNaN(numericId) && numericId >= Entidade.contadorId) {
                     Entidade.contadorId = numericId + 1;
                 }

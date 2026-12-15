@@ -80,24 +80,43 @@ export class AssetManager {
      * Sincroniza os assets para o window.GameAssets (usado pelo AudioManager e Engine)
      */
     syncGlobalAssets() {
+        if (typeof window === 'undefined') return;
         if (!window.GameAssets) window.GameAssets = {};
         if (!window.GameAssetsMeta) window.GameAssetsMeta = {}; // Metadata global
 
+        // Reconstrói a partir do estado atual: antes só ADICIONAVA, então
+        // asset removido/trocado continuava em window.GameAssets e o
+        // AudioManager seguia tocando o som deletado.
+        const idsValidos = new Set();
+        const metaValidos = new Set();
+
         // Sincroniza Sprites (opcional, mas bom pra consistência)
         this.assets.sprites.forEach(a => {
-            if (a.source) window.GameAssets[a.id] = a.source;
+            if (a.source) {
+                window.GameAssets[a.id] = a.source;
+                idsValidos.add(a.id);
+            }
         });
 
         // Sincroniza Sons e Metadata
         this.assets.sons.forEach(a => {
-            if (a.source) window.GameAssets[a.id] = a.source;
+            if (a.source) {
+                window.GameAssets[a.id] = a.source;
+                idsValidos.add(a.id);
+            }
             // Sync Metadata (Volume Correction)
             window.GameAssetsMeta[a.id] = {
                 volume: (a.volume !== undefined) ? a.volume : 1.0
             };
+            metaValidos.add(a.id);
         });
 
-        // console.log('[AssetManager] Global GameAssets synced.', Object.keys(window.GameAssets).length);
+        for (const id of Object.keys(window.GameAssets)) {
+            if (!idsValidos.has(id)) delete window.GameAssets[id];
+        }
+        for (const id of Object.keys(window.GameAssetsMeta)) {
+            if (!metaValidos.has(id)) delete window.GameAssetsMeta[id];
+        }
     }
 
     criarAudioAsset(nome, folderId = null) {
@@ -148,18 +167,28 @@ export class AssetManager {
         return map;
     }
     serializar() {
+        // Cópias SEM o elemento Image vivo: o array cru ia p/ o JSON com
+        // "imagem": {} e quem segurava o retorno via o estado mudar depois.
+        const copiar = (arr) => (arr || []).map(a => {
+            const copia = { ...a };
+            delete copia.imagem;
+            return JSON.parse(JSON.stringify(copia));
+        });
         return {
-            sprites: this.assets.sprites,
-            sons: this.assets.sons,
-            folders: this.folders || []
+            sprites: copiar(this.assets.sprites),
+            sons: copiar(this.assets.sons),
+            folders: JSON.parse(JSON.stringify(this.folders || []))
         };
     }
 
     desserializar(dados) {
         if (dados) {
-            this.assets.sprites = dados.sprites || [];
-            this.assets.sons = dados.sons || [];
-            this.folders = dados.folders || [];
+            // Cópia profunda: aliasar os arrays do chamador fazia edição
+            // posterior mutar o objeto de save dele.
+            const copiar = (arr) => JSON.parse(JSON.stringify(arr || []));
+            this.assets.sprites = copiar(dados.sprites);
+            this.assets.sons = copiar(dados.sons);
+            this.folders = copiar(dados.folders);
 
             // Recarregar imagens
             this.assets.sprites.forEach(asset => {
@@ -176,6 +205,8 @@ export class AssetManager {
     limpar() {
         this.assets.sprites = [];
         this.assets.sons = [];
+        this.folders = []; // antes vazava p/ o "Novo Projeto" seguinte
+        this.syncGlobalAssets(); // purga os globais
     }
 
     /**

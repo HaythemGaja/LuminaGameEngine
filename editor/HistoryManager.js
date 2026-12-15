@@ -41,6 +41,16 @@ export class HistoryManager {
         this.editor.log('Ação registrada: ' + command.name, 'info');
     }
 
+    /**
+     * Esvazia as pilhas. Obrigatório ao trocar de projeto/cena:
+     * sem limpar, Ctrl+Z após o load ressuscitava entidades do
+     * projeto anterior na cena nova (e Ctrl+Y idem).
+     */
+    clear() {
+        this.undoStack = [];
+        this.redoStack = [];
+    }
+
     undo() {
         if (this.undoStack.length === 0) {
             this.editor.log('Nada para desfazer.', 'warning');
@@ -165,15 +175,20 @@ export class CmdDeleteEntity {
         this.name = `Deletar ${entity.nome}`;
         this.entity = entity;
         this.entityId = entity.id;
+        this.index = -1; // preenchido no execute (posição p/ restaurar no undo)
         // Importante: Serializar se quisermos persistência robusta, 
         // mas manter a referência em memória funciona se não recarregarmos a página.
         // Para garantir, vamos manter a referência do objeto, pois o JS não deleta se tiver ref.
     }
 
     undo(editor) {
-        // Restaurar (Desfazer a deleção)
+        // Restaurar (Desfazer a deleção) — na MESMA posição (antes ia p/ o fim)
         if (!editor.entidades.some(e => e.id === this.entityId)) {
-            editor.entidades.push(this.entity);
+            if (this.index >= 0 && this.index <= editor.entidades.length) {
+                editor.entidades.splice(this.index, 0, this.entity);
+            } else {
+                editor.entidades.push(this.entity);
+            }
             editor.engine.adicionarEntidade(this.entity);
             editor.selecionarEntidade(this.entity);
         }
@@ -182,6 +197,7 @@ export class CmdDeleteEntity {
     execute(editor) {
         // Deletar novamente
         const idx = editor.entidades.findIndex(e => e.id === this.entityId);
+        this.index = idx;
         if (idx !== -1) {
             editor.entidades.splice(idx, 1);
             editor.engine.removerEntidade(this.entity); // Engine espera o objeto, não o id
@@ -191,46 +207,55 @@ export class CmdDeleteEntity {
 }
 
 export class CmdChangeProperty {
-    constructor(entityId, propName, oldValue, newValue, isComponent = false, componentType = null) {
+    /**
+     * @param alvo: id (string, forma antiga) OU objeto-alvo direto
+     *   (Entidade, componente ou instância de script). Todos os call
+     *   sites do EditorPrincipal passam o OBJETO — só com a forma por
+     *   id, find(e.id === objeto) nunca casava e o undo/redo de
+     *   propriedades era morto (consumindo o passo da pilha).
+     */
+    constructor(alvo, propName, oldValue, newValue, isComponent = false, componentType = null) {
         this.name = `Alterar ${propName}`;
-        this.entityId = entityId;
         this.propName = propName;
         this.oldValue = oldValue;
         this.newValue = newValue;
         this.isComponent = isComponent;
         this.componentType = componentType;
+        this._alvoDireto = null;
+        if (typeof alvo === 'string') {
+            this.entityId = alvo;
+        } else if (alvo && alvo.componentes instanceof Map) {
+            this.entityId = alvo.id;
+            this._alvoDireto = alvo;
+        } else if (alvo && typeof alvo === 'object') {
+            this.entityId = (alvo.entidade && alvo.entidade.id) || null;
+            this._alvoDireto = alvo;
+        }
+    }
+
+    _resolver(editor) {
+        if (this._alvoDireto) return this._alvoDireto;
+        const ent = editor.entidades.find(e => e.id === this.entityId);
+        if (!ent) return null;
+        return this.isComponent ? ent.obterComponente(this.componentType) : ent;
+    }
+
+    _aplicar(editor, valor) {
+        const target = this._resolver(editor);
+        if (!target) return;
+        target[this.propName] = valor;
+        const sel = editor.entidadeSelecionada;
+        if (sel && (target === sel || target.entidade === sel ||
+            (target.tipo && sel.obterComponente && sel.obterComponente(target.tipo) === target))) {
+            editor.atualizarPainelPropriedades();
+        }
     }
 
     undo(editor) {
-        const ent = editor.entidades.find(e => e.id === this.entityId);
-        if (!ent) return;
-
-        if (this.isComponent) {
-            const comp = ent.obterComponente(this.componentType);
-            if (comp) {
-                comp[this.propName] = this.oldValue;
-                // Force UI refresh if selected
-                if (editor.entidadeSelecionada === ent) editor.atualizarPainelPropriedades();
-            }
-        } else {
-            ent[this.propName] = this.oldValue;
-            if (editor.entidadeSelecionada === ent) editor.atualizarPainelPropriedades();
-        }
+        this._aplicar(editor, this.oldValue);
     }
 
     execute(editor) {
-        const ent = editor.entidades.find(e => e.id === this.entityId);
-        if (!ent) return;
-
-        if (this.isComponent) {
-            const comp = ent.obterComponente(this.componentType);
-            if (comp) {
-                comp[this.propName] = this.newValue;
-                if (editor.entidadeSelecionada === ent) editor.atualizarPainelPropriedades();
-            }
-        } else {
-            ent[this.propName] = this.newValue;
-            if (editor.entidadeSelecionada === ent) editor.atualizarPainelPropriedades();
-        }
+        this._aplicar(editor, this.newValue);
     }
 }

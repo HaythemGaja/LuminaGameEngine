@@ -6,7 +6,16 @@ export class PainelAssets {
         this.renderizar();
     }
 
+    pararPreview() {
+        if (this.previewAudio) {
+            try { this.previewAudio.pause(); } catch (e) { }
+            this.previewAudio = null;
+        }
+    }
+
     atualizar() {
+        // Re-render invalida o elemento do preview: para o áudio órfão
+        this.pararPreview();
         this.renderizar();
     }
 
@@ -150,7 +159,7 @@ export class PainelAssets {
             // Update Icon (Opcional, se mudar icone de folder aberto/fechado)
         };
 
-        titleArea.innerHTML = `<span style="font-size:14px;">📁</span> <span style="font-weight:bold; color:#ffd700; margin-left:5px;">${folder.nome}</span>`;
+        titleArea.innerHTML = `<span style="font-size:14px;">📁</span> <span style="font-weight:bold; color:#ffd700; margin-left:5px;">${String(folder.nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>`;
         header.appendChild(titleArea);
 
         // Ações da Pasta
@@ -221,6 +230,11 @@ export class PainelAssets {
         if (confirm('Tem certeza que deseja remover esta pasta? (Assets internos irão para a raiz)')) {
             const assets = this.editor.assetManager.listarSprites().filter(a => a.folderId === id);
             assets.forEach(a => a.folderId = null);
+
+            // Audios também: só sprites eram re-parentados e os sons ficavam
+            // presos ao folderId deletado (invisíveis para sempre na árvore)
+            const sons = (this.editor.assetManager.assets.sons || []).filter(a => a.folderId === id);
+            sons.forEach(a => a.folderId = null);
 
             const folders = this.editor.assetManager.folders.filter(f => f.parentId === id);
             folders.forEach(f => f.parentId = null);
@@ -322,7 +336,7 @@ export class PainelAssets {
         const info = document.createElement('div');
         info.style.flex = '1';
         info.innerHTML = `
-            <div style="color:#ddd; font-weight:500; font-size:12px;">${asset.nome}</div>
+            <div style="color:#ddd; font-weight:500; font-size:12px;">${String(asset.nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
             <div style="color:#666; font-size:10px;">${asset.categoria || asset.tipo}</div>
         `;
 
@@ -350,8 +364,11 @@ export class PainelAssets {
 
                             // Tenta carregar no AudioManager se existir
                             if (window.AudioManager) {
-                                // Pequeno hack para forçar reload no manager global
-                                window.AudioManager.play(asset.id, 0); // Tenta tocar mudo só pra cachear?
+                                // Força reload no manager global e para na
+                                // hora: o controller era descartado e um
+                                // playback mudo vazava por upload inteiro.
+                                const ctrl = window.AudioManager.play(asset.id, 0);
+                                if (ctrl && ctrl.stop) ctrl.stop();
                             }
                             this.atualizar();
                         };
@@ -409,6 +426,7 @@ export class PainelAssets {
         const btnDel = this.criarBotaoAcao('🗑️', 'Remover Asset', '#ff4444', (e) => {
             e.stopPropagation();
             if (confirm(`Remover asset "${asset.nome}"?`)) {
+                this.pararPreview(); // preview do asset deletado não pode seguir tocando
                 this.editor.assetManager.removerAsset(asset.id);
                 this.atualizar();
             }
@@ -447,7 +465,9 @@ export class PainelAssets {
             element.style.background = '#2a2a40';
             try {
                 const data = JSON.parse(e.dataTransfer.getData('text/plain'));
-                if (data.tipo === 'asset_sprite') {
+                // Aceita audio também (o dragstart emite 'asset_audio', mas
+                // o drop só ouvia 'asset_sprite': arrastar som p/ pasta sumia)
+                if (data.tipo === 'asset_sprite' || data.tipo === 'asset_audio') {
                     const asset = this.editor.assetManager.obterAsset(data.id);
                     if (asset) {
                         asset.folderId = folderId;

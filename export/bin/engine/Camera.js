@@ -65,6 +65,10 @@ class Camera {
      * Define o zoom da câmera
      */
     definirZoom(novoZoom, pontoFoco = null) {
+        // Math.max/min propagam NaN: sem esta guarda, zoom=NaN envenena
+        // todas as conversões para sempre (aplicarTransformacao só guarda x/y).
+        if (!Number.isFinite(novoZoom)) return this.zoom;
+
         // Se há um ponto de foco (ex: posição do mouse), captura o ponto do
         // mundo ANTES de mudar o zoom, para que ele continue sob o cursor.
         const mundoAntes = pontoFoco ? this.telaParaMundo(pontoFoco.x, pontoFoco.y) : null;
@@ -97,6 +101,7 @@ class Camera {
      * Move a câmera (pan)
      */
     mover(deltaX, deltaY) {
+        if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
         this.x += deltaX / this.zoom;
         this.y += deltaY / this.zoom;
     }

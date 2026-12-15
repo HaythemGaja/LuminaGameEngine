@@ -361,9 +361,17 @@ export class ParticleEmitterComponent {
                 this.acumulador += deltaTime;
                 const intervalo = 1 / this.taxaEmissao;
 
-                while (this.acumulador >= intervalo && this.particulas.length < this.maxParticulas) {
-                    this.particulas.push(this.criarParticula());
-                    this.acumulador -= intervalo;
+                // Drena o acumulador mesmo no teto de partículas e só
+                // respeita taxaEmissao > 0: antes, no teto o acumulador
+                // crescia sem limite (10s no teto = burst instantâneo ao
+                // liberar) e taxa <= 0 enchia o emissor na hora.
+                if (intervalo > 0 && Number.isFinite(intervalo)) {
+                    while (this.acumulador >= intervalo) {
+                        this.acumulador -= intervalo;
+                        if (this.particulas.length < this.maxParticulas) {
+                            this.particulas.push(this.criarParticula());
+                        }
+                    }
                 }
             } else if ((this.modo === 'burst' || this.modo === 'oneshot') && !this.emitido) {
                 for (let i = 0; i < this.burstQuantidade && this.particulas.length < this.maxParticulas; i++) {
@@ -426,19 +434,20 @@ export class ParticleEmitterComponent {
                 const worldX = emitterX + p.x;
                 const worldY = emitterY + p.y;
 
-                // Obter entidades - CORRIGIDO para modo Play!
+                // Obter entidades: a engine DESTA entidade primeiro (é a
+                // fonte autoritativa nos três hosts). Os globais window.*
+                // entram só como fallback guardado — sem isto, fora do
+                // modo Play com window.engine montado por outro host, a
+                // colisão com objetos lia a cena errada (ou quebrava).
                 let entidades = [];
 
-                // Tentar engine primeiro (modo Play)
-                if (window.engine && window.engine.entidades) {
+                if (this.entidade.engine && this.entidade.engine.entidades) {
+                    entidades = this.entidade.engine.entidades;
+                } else if (typeof window !== 'undefined' && window.engine && window.engine.entidades) {
                     entidades = window.engine.entidades;
-                }
-                // Depois editor (modo Editor)
-                else if (window.editor && window.editor.entidades) {
+                } else if (typeof window !== 'undefined' && window.editor && window.editor.entidades) {
                     entidades = window.editor.entidades;
-                }
-                // Último recurso: engine via editor
-                else if (window.editor && window.editor.engine && window.editor.engine.entidades) {
+                } else if (typeof window !== 'undefined' && window.editor && window.editor.engine && window.editor.engine.entidades) {
                     entidades = window.editor.engine.entidades;
                 }
 
@@ -541,13 +550,10 @@ export class ParticleEmitterComponent {
                 ctx.save();
                 ctx.translate(screenX, screenY);
 
-                // Aplicar tint de cor (blend com cor)
-                if (cor !== 'rgb(255, 255, 255)') {
-                    ctx.globalCompositeOperation = 'multiply';
-                    ctx.fillStyle = cor;
-                    ctx.fillRect(-largura / 2, -altura / 2, largura, altura);
-                    ctx.globalCompositeOperation = 'destination-in';
-                }
+                // Sem tint multiply/destination-in: 'destination-in' apagava
+                // tudo já desenhado fora do retângulo da partícula (o
+                // composite não é restaurado por save/restore) — uma
+                // partícula texturizada limpava a tela atrás dela.
 
                 ctx.drawImage(
                     this.texturaImage,
@@ -596,6 +602,7 @@ export class ParticleEmitterComponent {
      */
     reiniciar() {
         this.particulas = [];
+        this.respingos = []; // respingos antigos sobreviviam ao restart
         this.acumulador = 0;
         this.emitido = false;
         this.emitindo = true;
@@ -659,8 +666,17 @@ export class ParticleEmitterComponent {
         Object.assign(this, cfg);
         // Reinicializar estado
         this.particulas = [];
+        this.respingos = [];
         this.acumulador = 0;
         this.emitido = false;
+        // Recarrega a textura: usarTextura/texturaUrl vêm do save, mas a
+        // imagem nunca era recriada no load (render caía no círculo para
+        // sempre até o editor chamar carregarTextura de novo). Uma imagem
+        // de verdade tem 'complete'; null/{} de JSON não têm.
+        const texturaOk = this.texturaImage && typeof this.texturaImage === 'object' && 'complete' in this.texturaImage;
+        if (this.texturaUrl && !texturaOk) {
+            this.carregarTextura(this.texturaUrl);
+        }
         return this;
     }
 }

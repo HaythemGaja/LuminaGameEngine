@@ -36,7 +36,7 @@ export default class SoundComponent {
     }
 
     play() {
-        if (!window.AudioManager) return;
+        if (typeof window === 'undefined' || !window.AudioManager) return;
 
         if (this.isMusic) {
             window.AudioManager.playMusic(this.assetId, this._volume, this.loop);
@@ -49,10 +49,12 @@ export default class SoundComponent {
     }
 
     stop() {
-        if (!window.AudioManager) return;
+        if (typeof window === 'undefined' || !window.AudioManager) return;
 
         if (this.isMusic) {
-            window.AudioManager.stopMusic();
+            // Só para a música global se FOI este componente que a iniciou:
+            // destruir um componente de música parado matava a faixa de outro.
+            if (this.playing) window.AudioManager.stopMusic();
         } else {
             if (this.source && this.source.stop) {
                 try { this.source.stop(); } catch (e) { }
@@ -76,7 +78,8 @@ export default class SoundComponent {
     desserializar(dados) {
         const cfg = (dados && dados.config) || dados || {};
         this.assetId = cfg.assetId || '';
-        this.volume = cfg.volume !== undefined ? cfg.volume : 1.0;
+        // Finite guard: volume NaN do save envenenava o canal para sempre
+        this.volume = Number.isFinite(cfg.volume) ? cfg.volume : 1.0;
         this.loop = cfg.loop || false;
         this.autoplay = cfg.autoplay || false;
         this.isMusic = cfg.isMusic || false;

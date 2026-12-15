@@ -30,8 +30,10 @@ class Player {
      * Define o sistema de movimentação
      */
     definirMovimentacao(movimentacao) {
-        this.movimentacao = movimentacao;
-        this.movimentacao.inicializar(this);
+        this.movimentacao = movimentacao || null;
+        if (this.movimentacao) {
+            this.movimentacao.inicializar(this);
+        }
         return this;
     }
 

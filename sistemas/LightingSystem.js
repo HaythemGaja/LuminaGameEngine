@@ -39,9 +39,12 @@ class LightingSystem {
     renderizar(entidades, camera) {
         if (!this.ativo) return;
 
-        // Garantir que canvas de luz tem tamanho correto
-        if (this.lightCanvas.width !== this.ctx.canvas.width ||
-            this.lightCanvas.height !== this.ctx.canvas.height) {
+        // Garantir que canvas de luz tem tamanho correto.
+        // Cuidado: o canvas de luz é ESCALADO (2x), então comparar com o
+        // tamanho puro da tela era sempre desigual e realocava todo frame.
+        const escalaEsperada = this.escala || 2.0;
+        if (this.lightCanvas.width !== this.ctx.canvas.width * escalaEsperada ||
+            this.lightCanvas.height !== this.ctx.canvas.height * escalaEsperada) {
             this.atualizarTamanho();
         }
 
@@ -115,7 +118,9 @@ class LightingSystem {
 
         // Converter cor hex para RGB
         const rgb = this.hexToRgb(light.cor);
-        const intensity = light._currentIntensity || light.intensidade;
+        // !== undefined (não ||): _currentIntensity=0 no vale do flicker
+        // é válido e não pode virar a intensidade cheia.
+        const intensity = light._currentIntensity !== undefined ? light._currentIntensity : light.intensidade;
 
         // Gradiente: centro claro → borda escura
         gradient.addColorStop(0, `rgba(255, 255, 255, ${intensity})`);
@@ -138,7 +143,7 @@ class LightingSystem {
         const gradient = this.lightCtx.createRadialGradient(x, y, 0, x, y, light.raio);
 
         const rgb = this.hexToRgb(light.cor);
-        const intensity = light._currentIntensity || light.intensidade;
+        const intensity = light._currentIntensity !== undefined ? light._currentIntensity : light.intensidade;
 
         gradient.addColorStop(0, `rgba(255, 255, 255, ${intensity})`);
         gradient.addColorStop(0.7, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${intensity * 0.5})`);
@@ -162,7 +167,7 @@ class LightingSystem {
      */
     renderizarAmbientLight(light) {
         const rgb = this.hexToRgb(light.cor);
-        const intensity = light._currentIntensity || light.intensidade;
+        const intensity = light._currentIntensity !== undefined ? light._currentIntensity : light.intensidade;
 
         this.lightCtx.globalCompositeOperation = 'lighter';
         this.lightCtx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${intensity * 0.3})`;

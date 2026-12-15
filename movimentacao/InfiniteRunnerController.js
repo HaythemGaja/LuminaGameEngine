@@ -83,10 +83,15 @@ class InfiniteRunnerController {
         this.score = Math.floor(this.distanciaPercorrida / 100);
 
         // === INPUT: PULO ===
-        const teclasPuloArray = this.teclasPulo.split(',');
-        const puloPressed = teclasPuloArray.some(tecla =>
-            this.entidade.engine.teclaPressionada(tecla.trim())
-        );
+        // 'Space' (nome do padrão) vira ' ' (a tecla do teclado): a Engine
+        // guarda e.key (' ') e teclaPressionada('Space') nunca casava.
+        // Sem engine (preview fora de cena), pula o input em vez de lançar
+        // (o catch do ScriptComponent anulava a instância inteira).
+        const teclasPuloArray = String(this.teclasPulo).split(',');
+        const puloPressed = !!this.entidade.engine && teclasPuloArray.some(tecla => {
+            const t = tecla.trim();
+            return this.entidade.engine.teclaPressionada(t === 'Space' ? ' ' : t);
+        });
 
         if (puloPressed && this.noChao && !this.saltando) {
             this.velocidadeY = this.forcaPulo;
@@ -96,8 +101,8 @@ class InfiniteRunnerController {
         }
 
         // === INPUT: AGACHAR ===
-        const teclasAgacharArray = this.teclasAgachar.split(',');
-        const agacharPressed = teclasAgacharArray.some(tecla =>
+        const teclasAgacharArray = String(this.teclasAgachar).split(',');
+        const agacharPressed = !!this.entidade.engine && teclasAgacharArray.some(tecla =>
             this.entidade.engine.teclaPressionada(tecla.trim())
         );
 
@@ -225,8 +230,8 @@ class InfiniteRunnerController {
     }
 
     renderizar(ctx) {
-        // Debug: Desenhar velocidade e score
-        if (this.entidade.selecionada && ctx) {
+        // Debug: Desenhar velocidade e score (flag é `selecionado` na Entidade)
+        if (this.entidade.selecionado && ctx) {
             ctx.save();
             ctx.fillStyle = '#00ff00';
             ctx.font = '12px monospace';

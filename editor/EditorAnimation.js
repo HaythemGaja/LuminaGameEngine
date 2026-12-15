@@ -150,7 +150,7 @@ export class EditorAnimation {
                 const inp = document.getElementById(`hb-${prop}`);
                 if (inp) {
                     inp.oninput = (e) => {
-                        this.atualizarHitboxAtual({ [prop]: parseInt(e.target.value) });
+                        const v = parseInt(e.target.value); if (Number.isFinite(v)) this.atualizarHitboxAtual({ [prop]: v }); // campo vazio = NaN: ignora em vez de gravar
                     };
                 }
             });
@@ -367,6 +367,11 @@ export class EditorAnimation {
             inpUploadAnim.onchange = (e) => {
                 const file = e.target.files[0];
                 if (file && this.animacaoSelecionada) {
+                    // Captura o alvo AGORA: a leitura é assíncrona e o
+                    // usuário pode trocar de animação/asset no meio —
+                    // o onload antigo escrevia na animação selecionada DEPOIS.
+                    const animAlvo = this.animacaoSelecionada;
+                    const assetIdAlvo = this.assetId;
                     const reader = new FileReader();
                     reader.onload = (evt) => {
                         const newSource = evt.target.result;
@@ -375,26 +380,26 @@ export class EditorAnimation {
                         // User finds it confusing. We will store the source directly in the animation config.
                         // If they want a separate asset, they should create one in the Asset Manager manually.
 
-                        const parentAsset = this.editor.assetManager.obterAsset(this.assetId);
+                        const parentAsset = this.editor.assetManager.obterAsset(assetIdAlvo);
 
                         // Option A: If Parent is empty, fill Parent (Keep this, it's good)
                         if (parentAsset && !parentAsset.source) {
                             console.log('[EditorAnimation] Filling Empty Parent Asset source.');
-                            this.editor.assetManager.atualizarAsset(this.assetId, {
+                            this.editor.assetManager.atualizarAsset(assetIdAlvo, {
                                 source: newSource,
                                 larguraFrame: this.spriteTemp.larguraFrame,
                                 alturaFrame: this.spriteTemp.alturaFrame
                             });
                             this.spriteTemp.setSource(newSource);
-                            this.animacaoSelecionada.source = null; // Use Default
+                            animAlvo.source = null; // Use Default
                         } else {
                             // Option B: Just set as Custom Source for this animation
                             console.log('[EditorAnimation] Setting Custom Source for animation (No new Asset file).');
-                            this.animacaoSelecionada.source = newSource;
+                            animAlvo.source = newSource;
                         }
 
-                        this.animacaoSelecionada._runtimeImage = null;
-                        this.animacaoSelecionada.frames = [];
+                        animAlvo._runtimeImage = null;
+                        animAlvo.frames = [];
 
                         // Refresh UI
                         this.atualizarListaSources();
@@ -462,7 +467,7 @@ export class EditorAnimation {
             const inp = document.getElementById(`hb-${prop}`);
             if (inp) {
                 inp.oninput = (e) => {
-                    this.atualizarHitboxAtual({ [prop]: parseInt(e.target.value) });
+                    const v = parseInt(e.target.value); if (Number.isFinite(v)) this.atualizarHitboxAtual({ [prop]: v }); // campo vazio = NaN: ignora em vez de gravar
                 };
             }
         });
@@ -610,9 +615,10 @@ export class EditorAnimation {
             if (!this.animacaoSelecionada.source) {
                 selSource.value = "";
             } else {
-                // Find asset with same source
+                // assets é {sprites:[], sons:[]} — Object.values dava os
+                // dois arrays e o find nunca casava asset nenhum.
                 const assets = this.editor.assetManager.assets;
-                const match = Object.values(assets).find(a => a.source === this.animacaoSelecionada.source);
+                const match = [...(assets.sprites || []), ...(assets.sons || [])].find(a => a.source === this.animacaoSelecionada.source);
                 if (match) {
                     selSource.value = match.id;
                 } else {
@@ -649,10 +655,12 @@ export class EditorAnimation {
             <option value="upload">📂 [Carregar Novo...]</option>
         `;
 
-        // Add Image Assets
+        // Add Image Assets — assets.sprites, tipo real é 'sprite'
+        // (antes: Object.values({sprites,sons}) + tipo 'imagem'/'spritesheet'
+        // que não existe, e a lista vinha sempre vazia)
         const assets = this.editor.assetManager.assets;
-        Object.values(assets).forEach(a => {
-            if (a.tipo === 'imagem' || a.tipo === 'spritesheet') {
+        (assets.sprites || []).forEach(a => {
+            if (a.tipo === 'sprite') {
                 const opt = document.createElement('option');
                 opt.value = a.id;
                 opt.textContent = `Asset: ${a.nome}`;
@@ -670,7 +678,7 @@ export class EditorAnimation {
         Object.keys(this.spriteTemp.animacoes).forEach(nome => {
             const li = document.createElement('div');
             li.className = 'anim-item ' + (this.nomeAnimacaoSelecionada === nome ? 'selected' : '');
-            li.innerHTML = `<span>${nome}</span> <span class="del">✖</span>`;
+            li.innerHTML = `<span>${String(nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span> <span class="del">✖</span>`;
             li.querySelector('span').onclick = () => this.selecionarAnimacao(nome);
             li.querySelector('.del').onclick = (e) => { e.stopPropagation(); delete this.spriteTemp.animacoes[nome]; this.atualizarListaAnimacoes(); };
             list.appendChild(li);
@@ -1029,6 +1037,8 @@ export class EditorAnimation {
             const asset = this.editor.assetManager.obterAsset(this.assetId);
             if (asset) {
                 asset.animacoes = JSON.parse(JSON.stringify(this.spriteTemp.animacoes));
+                // _runtimeImage é um Image vivo: no JSON vira {} e poluía os saves
+                Object.values(asset.animacoes).forEach(a => { if (a && typeof a === 'object') delete a._runtimeImage; });
                 // IMPORTANTE: Salvar dimensoes do grid também
                 asset.larguraFrame = this.spriteTemp.larguraFrame;
                 asset.alturaFrame = this.spriteTemp.alturaFrame;

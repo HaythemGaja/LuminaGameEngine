@@ -24,7 +24,9 @@ export default class CheckpointComponent {
     onTriggerEnter(outraEntidade) {
         if (!this.ativo) return;
 
-        const isPlayer = outraEntidade.tipo === 'player' || outraEntidade.nome === 'Player';
+        // Reconhecimento igual aos demais sistemas: tipo, nome exato
+        // (Player/player) ou tag 'player' (antes, "Player 2"/tag-only não salvavam)
+        const isPlayer = outraEntidade.tipo === 'player' || outraEntidade.nome === 'Player' || outraEntidade.nome === 'player' || (outraEntidade.tags && outraEntidade.tags.some(t => String(t).toLowerCase() === 'player'));
         if (isPlayer) {
             // Salva Checkpoint no Player
             if (outraEntidade.setCheckpoint) {

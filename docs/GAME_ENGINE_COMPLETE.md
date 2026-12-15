@@ -23,13 +23,11 @@
 7. [Asset Management](#asset-management)
 8. [Particle System](#particle-system)
 9. [Lighting System](#lighting-system)
-10. [Scripting System](#scripting-system)
-11. [Physics and Collisions](#physics-and-collisions)
-12. [Animations](#animations)
-13. [Tilemap System](#tilemap-system)
-14. [Development Workflow](#development-workflow)
-15. [API Reference](#api-reference)
-16. [Troubleshooting](#troubleshooting)
+
+<!-- Itens 10-16 (Scripting, Physics, Animations, Tilemap, Workflow, API,
+     Troubleshooting) existiam só na versão pt-BR: a tradução parou na
+     seção 9 (ver rodapé). Removidos do índice para não apontar para
+     âncoras inexistentes neste arquivo. -->
 
 ---
 

@@ -51,6 +51,9 @@ class LoopJogo {
 
             // Clamp deltaTime (Max 0.1s = 10 FPS) to prevent physics explosion/tunneling on lag spikes
             // E nunca negativo (salto de relógio para trás daria dt < 0)
+            // E nunca NaN: as comparações abaixo são falsas para NaN, então
+            // sem esta guarda um timestamp inválido envenenaria todos os frames.
+            if (!Number.isFinite(deltaTime)) deltaTime = 0;
             if (deltaTime > 0.1) deltaTime = 0.1;
             if (deltaTime < 0) deltaTime = 0;
 

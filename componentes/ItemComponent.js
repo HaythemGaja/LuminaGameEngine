@@ -29,6 +29,7 @@ export default class ItemComponent {
         this.entidade = null;
         this.tempo = 0;
         this.baseY = 0;
+        this.coletado = false; // já coletado (itens que não se destroem não refarmam)
     }
 
     inicializar(entidade) {
@@ -42,9 +43,10 @@ export default class ItemComponent {
         // Failsafe: Garante referência da entidade
         if (!this.entidade) this.entidade = entidade;
 
-        // Failsafe: Se tamanho for 0, força um tamanho mínimo para colisão
-        if (this.entidade.largura < 1) this.entidade.largura = 32;
-        if (this.entidade.altura < 1) this.entidade.altura = 32;
+        // NOTA: tamanho 0 NÃO é mais "forçado" para 32 aqui — isso mutava
+        // a entidade a cada frame e desfazia, no save, o 0×0 válido das
+        // entidades-contêiner (§2 da primeira passagem). colide() usa o
+        // tamanho real (ponto 0×0 estritamente dentro do jogador colide).
 
         // Efeito de flutuar
         if (this.flutuar) {
@@ -58,6 +60,7 @@ export default class ItemComponent {
     }
 
     verificarColeta() {
+        if (this.coletado) return; // já coletado: não entrega de novo a cada frame
         const collectors = this.entidade.engine.entidades.filter(e => e.temComponente('InventoryComponent'));
 
         for (const collector of collectors) {
@@ -100,6 +103,10 @@ export default class ItemComponent {
             const sucesso = inventory.addItem(this.itemId, this.quantidade, iconToUse);
 
             if (sucesso) {
+                // Marca antes de qualquer remoção: com destroyOnPickup=false
+                // o item continuava no mundo e o jogador refarmava a cada
+                // frame enquanto encostado (quantidade subia sem parar).
+                this.coletado = true;
                 console.log(`[Item] ${this.itemId} coletado por ${player.nome}`);
 
                 // Tentar mostrar mensagem através do FloatingTextScript NO PLAYER (não no item!)
@@ -174,7 +181,10 @@ export default class ItemComponent {
         const cfg = (dados && dados.config) || dados || {};
         this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
         this.itemId = cfg.itemId || 'moeda';
-        this.quantidade = cfg.quantidade || 1;
+        // Inteiro >= 1: quantidade negativa/fracionada do save era mantida
+        // e o Inventory (que rejeita) nunca aceitava o item — coletável
+        // impossível de pegar e que nunca saía do mundo.
+        this.quantidade = Number.isFinite(cfg.quantidade) && cfg.quantidade >= 1 ? Math.floor(cfg.quantidade) : 1;
         this.mensagemColeta = cfg.mensagemColeta || '';
         this.icon = cfg.icon || ''; // Carregar ícone
         this.pickupSound = cfg.pickupSound || '';

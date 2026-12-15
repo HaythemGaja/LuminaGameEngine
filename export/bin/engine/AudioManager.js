@@ -76,9 +76,12 @@ class AudioManager {
         const buffer = window.GameAssets ? window.GameAssets[assetId] : null;
 
         // Apply Global Metadata Volume Correction
+        // !== undefined: volume 0 no metadata é válido (silenciar o asset)
+        // e não pode virar 1.0 via ||.
         let metaVol = 1.0;
         if (window.GameAssetsMeta && window.GameAssetsMeta[assetId]) {
-            metaVol = window.GameAssetsMeta[assetId].volume || 1.0;
+            const mv = window.GameAssetsMeta[assetId].volume;
+            metaVol = mv !== undefined ? mv : 1.0;
         }
         const correctedVol = volume * metaVol;
 
@@ -154,10 +157,12 @@ class AudioManager {
      * @param {boolean} loop 
      */
     playMusic(assetId, volume = 1.0, loop = true) {
-        if (this.muted) return;
-
-        // Parar música anterior com fade out (opcional, aqui faremos stop direto)
+        // Parar música anterior ANTES do retorno por mute: senão, trocar
+        // de faixa com o jogo mutado mantinha a faixa antiga (silenciosa)
+        // tocando e desmutar retomava ela, não a pedida.
         this.stopMusic();
+
+        if (this.muted) return;
 
         const src = window.GameAssets ? window.GameAssets[assetId] : null;
         if (!src) {

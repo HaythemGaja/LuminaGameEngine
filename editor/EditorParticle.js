@@ -121,8 +121,8 @@ export class EditorParticle {
             `;
 
             item.innerHTML = `
-                <div style="font-size: 12px; color: #c9a0ff; font-weight: bold;">${icon} ${template.nome}</div>
-                <div style="font-size: 9px; color: #888;">ID: ${template.id}</div>
+                <div style="font-size: 12px; color: #c9a0ff; font-weight: bold;">${icon} ${String(template.nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                <div style="font-size: 9px; color: #888;">ID: ${String(template.id).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
             `;
 
             item.addEventListener('click', () => {
@@ -407,11 +407,15 @@ export class EditorParticle {
                 return;
             }
 
+            // Captura o template AGORA: deletar/fechar durante a leitura
+            // anulava templateSelecionado e o onload lançava/sobrescrevia
+            const templateAlvo = this.templateSelecionado;
             const reader = new FileReader();
             reader.onload = (evt) => {
+                if (!templateAlvo) return;
                 const base64 = evt.target.result;
-                this.templateSelecionado.texturaUrl = base64;
-                this.templateSelecionado.usarTextura = true;
+                templateAlvo.texturaUrl = base64;
+                templateAlvo.usarTextura = true;
 
                 const previewDiv = document.getElementById('ctrl-textura-preview');
                 if (previewDiv) {

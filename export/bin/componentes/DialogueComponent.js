@@ -211,7 +211,9 @@ export default class DialogueComponent {
     }
 
     wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-        const words = text.split(' ');
+        // text undefined (diálogo do save sem o campo) lançava aqui e o
+        // restore() do draw nunca rodava — vaza o save do chamador.
+        const words = String(text ?? '').split(' ');
         let line = '';
 
         for (let n = 0; n < words.length; n++) {
@@ -235,13 +237,14 @@ export default class DialogueComponent {
         novo.dialogos = JSON.parse(JSON.stringify(this.dialogos));
         novo.corFundo = this.corFundo;
         novo.corTexto = this.corTexto;
+        novo.opacidadeFundo = this.opacidadeFundo; // era perdido no clone
         return novo;
     }
 
     serializar() {
         return {
             tipo: this.tipo,
-            dialogos: this.dialogos,
+            dialogos: JSON.parse(JSON.stringify(this.dialogos)), // cópia, não referência
             // Flat config
             corFundo: this.corFundo,
             corTexto: this.corTexto,
@@ -252,7 +255,9 @@ export default class DialogueComponent {
     desserializar(dados) {
         // Robustez: aceita flat ou config-wrapped
         const cfg = (dados && dados.config) || dados || {};
-        this.dialogos = cfg.dialogos || [];
+        // Cópia profunda: aliasar o array do save fazia push no componente
+        // mutar o objeto de save do chamador (e vice-versa).
+        this.dialogos = cfg.dialogos ? JSON.parse(JSON.stringify(cfg.dialogos)) : [];
         this.corFundo = cfg.corFundo || '#000000';
         this.corTexto = cfg.corTexto || '#ffffff';
         this.opacidadeFundo = cfg.opacidadeFundo !== undefined ? cfg.opacidadeFundo : 0.8;

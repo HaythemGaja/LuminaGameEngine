@@ -38,8 +38,9 @@ export default class InventoryComponent {
      * @returns {boolean} - True se adicionou, False se inventário cheio
      */
     addItem(itemId, qtd = 1, icon = null) {
-        // Quantidade inválida corromperia a pilha (negativa/NaN)
-        if (!Number.isFinite(qtd) || qtd <= 0) return false;
+        // Quantidade inválida corromperia a pilha (negativa/NaN/fracionada:
+        // item tem contagem inteira — 1.5 gemas não faz sentido na UI/save)
+        if (!Number.isInteger(qtd) || qtd <= 0) return false;
 
         // 1. Tenta empilhar (stack)
         const existingItem = this.items.find(i => i.id === itemId);
@@ -68,7 +69,7 @@ export default class InventoryComponent {
      * Remove um item
      */
     removeItem(itemId, qtd = 1) {
-        if (!Number.isFinite(qtd) || qtd <= 0) return false;
+        if (!Number.isInteger(qtd) || qtd <= 0) return false;
 
         const index = this.items.findIndex(i => i.id === itemId);
         if (index === -1) return false;
@@ -93,6 +94,7 @@ export default class InventoryComponent {
     serializar() {
         return {
             tipo: 'InventoryComponent',
+            ativo: this.ativo, // antes omitido: HUD/inventário desligado renascia ligado
             slots: this.slots,
             items: JSON.parse(JSON.stringify(this.items)) // Deep copy para evitar referência compartilhada
         };
@@ -100,7 +102,10 @@ export default class InventoryComponent {
 
     desserializar(dados) {
         const cfg = (dados && dados.config) || dados || {};
+        this.ativo = cfg.ativo !== undefined ? cfg.ativo : true;
         this.slots = cfg.slots || 5;
-        this.items = cfg.items || [];
+        // Cópia profunda (idem serializar): addItem após o load mutava o
+        // objeto de save do chamador via referência compartilhada.
+        this.items = cfg.items ? JSON.parse(JSON.stringify(cfg.items)) : [];
     }
 }

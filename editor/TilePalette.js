@@ -387,6 +387,10 @@ export class TilePalette {
         const asset = this.editor.assetManager.obterAsset(id);
         if (asset) {
             this.currentAsset = asset;
+            // Troca de asset zera seleção e âncora do Shift-click (antes a
+            // seleção do asset anterior desenhava sobre a imagem nova)
+            this.selectedTile = null;
+            this.lastClick = null;
             let imageSource = asset.source;
             if (!imageSource && asset.animacoes) {
                 if (asset.animacoes['idle'] && asset.animacoes['idle'].source) {
@@ -434,11 +438,12 @@ export class TilePalette {
         this.ctx.fillRect(0, 0, this.currentAsset.elemento.width, this.currentAsset.elemento.height);
         this.ctx.drawImage(this.currentAsset.elemento, 0, 0);
 
-        // Grid
+        // Grid — em coordenadas da imagem (o ctx já está escalado pelo
+        // zoom; usar canvas.width truncava a grade com zoom < 1)
         this.ctx.strokeStyle = 'rgba(78, 205, 196, 0.3)';
         this.ctx.lineWidth = 1;
-        const w = this.canvas.width;
-        const h = this.canvas.height;
+        const w = this.currentAsset.elemento.width;
+        const h = this.currentAsset.elemento.height;
         this.ctx.beginPath();
         for (let x = 0; x <= w; x += this.gridW) {
             this.ctx.moveTo(x, 0);
@@ -470,7 +475,8 @@ export class TilePalette {
     }
 
     selecionarTile(e) {
-        if (!this.currentAsset) return;
+        // Asset sem imagem (elemento null) quebrava no acesso .width abaixo
+        if (!this.currentAsset || !this.currentAsset.elemento) return;
 
         const rect = this.canvas.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
@@ -512,11 +518,10 @@ export class TilePalette {
                     assetId: this.currentAsset.id,
                     sheetWidth: this.currentAsset.elemento.width,
                     solid: this.isSolid,
-                    sheetWidth: this.currentAsset.elemento.width,
-                    solid: this.isSolid,
                     plataforma: this.isPlat,
                     wall: this.isWall,
-                    ground: this.isGround
+                    ground: this.isGround,
+                    ceiling: this.isCeiling // faltava no big-brush (o clique simples tinha)
                 };
 
                 console.log(`[TilePalette] Big Brush: ${cols}x${rows}`);

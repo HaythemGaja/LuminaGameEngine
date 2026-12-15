@@ -248,7 +248,8 @@ export class SpriteComponent {
                 if (this.ultimoAssetId !== this.assetId || !this.source || (!this.carregada && Object.keys(this.animacoes).length === 0)) {
                     // console.log('[SpriteComponent] Sincronizando asset:', this.assetId);
 
-                    if (this.source !== asset.source) this.setSource(asset.source);
+                    // asset.source vazio não pode virar setSource(undefined/"undefined")
+                    if (asset.source && this.source !== asset.source) this.setSource(asset.source);
 
                     // AUTO-DETECT: Detecta dimensões do asset automaticamente
                     // Se asset tem dimensões específicas, usa elas. Se não, usa detecção automática
@@ -280,9 +281,15 @@ export class SpriteComponent {
                         this.alturaFrame = asset.alturaFrame || 32;
                     }
 
-                    // FIX: Asset deve sobrescrever animações locais, não o contrário
-                    // Ordem correta: primeiro local (this), depois asset (sobrescreve)
-                    this.animacoes = { ...this.animacoes, ...asset.animacoes };
+                    // Asset sobrescreve animações locais. Na TROCA de asset,
+                    // substitui (não mescla): mesclar mantinha animações do
+                    // asset anterior para sempre. No primeiro sync (sem
+                    // asset anterior) mescla, preservando anims locais.
+                    if (this.ultimoAssetId && this.ultimoAssetId !== this.assetId) {
+                        this.animacoes = { ...asset.animacoes };
+                    } else {
+                        this.animacoes = { ...this.animacoes, ...asset.animacoes };
+                    }
 
                     // CRÍTICO FIX: Se não tem source global mas tem animações com imagens, marca como carregada
                     if (!this.carregada) {
@@ -312,7 +319,8 @@ export class SpriteComponent {
             }
         } else {
             if (this.assetId) {
-                console.warn('[SpriteComponent.atualizar] AssetManager não disponível! window.editor:', window.editor);
+                // typeof window: referência direta quebrava headless/Node
+                console.warn('[SpriteComponent.atualizar] AssetManager não disponível! window.editor:', typeof window !== 'undefined' ? window.editor : undefined);
             }
         }
 
@@ -324,25 +332,23 @@ export class SpriteComponent {
         if (!this.carregada || !this.animacaoAtual) return;
 
         const anim = this.animacoes[this.animacaoAtual];
-        if (!anim) return;
+        if (!anim || !anim.frames || anim.frames.length === 0) return;
 
         this.tempoDecorrido += deltaTime; // deltaTime em segundos
 
         const tempoPorFrame = 1 / anim.speed;
 
-        if (this.tempoDecorrido >= tempoPorFrame) {
-            this.tempoDecorrido -= tempoPorFrame;
+        // Avança TODOS os frames vencidos (com teto implícito no dt do
+        // loop): antes avançava no máximo 1 por atualizar, então animações
+        // rápidas (speed alto) capavam em 1 frame/update com backlog eterno.
+        if (Number.isFinite(tempoPorFrame) && tempoPorFrame > 0 && this.tempoDecorrido >= tempoPorFrame) {
+            const passos = Math.floor(this.tempoDecorrido / tempoPorFrame);
+            this.tempoDecorrido -= passos * tempoPorFrame;
 
-            // Avança frame
-            this.indiceFrame++;
-
-            // Loop
-            if (this.indiceFrame >= anim.frames.length) {
-                if (anim.loop) {
-                    this.indiceFrame = 0;
-                } else {
-                    this.indiceFrame = anim.frames.length - 1; // Trava no último
-                }
+            if (anim.loop) {
+                this.indiceFrame = (this.indiceFrame + passos) % anim.frames.length;
+            } else {
+                this.indiceFrame = Math.min(anim.frames.length - 1, this.indiceFrame + passos); // Trava no último
             }
         }
     }
@@ -562,7 +568,7 @@ export class SpriteComponent {
 
         // === EFEITO DE PISCAR (INVENCIBILIDADE) ===
         // Oscila a opacidade para criar efeito de piscar
-        if (this.entidade._piscando) {
+        if (this.entidade && this.entidade._piscando) {
             // Pisca rápido (4 vezes por segundo)
             const blinkSpeed = 200; // ms
             const phase = Date.now() % blinkSpeed;
@@ -572,7 +578,7 @@ export class SpriteComponent {
         // === EFEITO DE TINT (DANO) ===
         // Pinta o sprite de uma cor (ex: vermelho)
         // Requer composite operation 'source-atop' ou similar
-        let tintColor = this.entidade._tint;
+        let tintColor = this.entidade ? this.entidade._tint : undefined;
 
         // Se estiver "piscando" (invencível), pode ter um tint especial (ex: branco)
         // se o usuário quiser. Por padrão, mantém a cor original ou o tint de dano.
@@ -678,9 +684,17 @@ export class SpriteComponent {
             tipo: 'SpriteComponent',
             // Removido wrapper 'config' extra - Entidade.js já cria um wrapper
             assetId: this.assetId,
+            // source/framePadrao eram perdidos no save: sprite só com
+            // source direto (sem assetId) voltava sem imagem nenhuma.
+            source: this.source,
+            framePadrao: this.framePadrao,
             larguraFrame: this.larguraFrame,
             alturaFrame: this.alturaFrame,
-            animacoes: this.animacoes,
+            // Cópia sem _runtimeImage (Image vivo do EditorAnimation virava {} no save)
+            animacoes: this.animacoes ? Object.fromEntries(
+                Object.entries(JSON.parse(JSON.stringify(this.animacoes)))
+                    .map(([k, a]) => { if (a && typeof a === 'object') delete a._runtimeImage; return [k, a]; })
+            ) : this.animacoes,
             animacaoAtual: this.animacaoAtual,
             indiceFrame: this.indiceFrame,
             inverterX: this.inverterX,
@@ -700,7 +714,8 @@ export class SpriteComponent {
 
         this.larguraFrame = cfg.larguraFrame || 32;
         this.alturaFrame = cfg.alturaFrame || 32;
-        this.animacoes = cfg.animacoes || {};
+        this.framePadrao = cfg.framePadrao !== undefined ? cfg.framePadrao : 0;
+        this.animacoes = cfg.animacoes ? JSON.parse(JSON.stringify(cfg.animacoes)) : {};
         this.animacaoAtual = cfg.animacaoAtual || null;
         this.indiceFrame = cfg.indiceFrame || 0;
         this.inverterX = !!cfg.inverterX;
@@ -712,9 +727,14 @@ export class SpriteComponent {
         this.autoplayAnim = cfg.autoplayAnim || '';
         this.tiled = !!cfg.tiled;
 
-        // Set assetId last to trigger load
-        if (cfg.assetId) {
-            this.assetId = cfg.assetId;
+        // Source direto (sem assetId) recarrega a imagem no load
+        if (cfg.source) {
+            this.setSource(cfg.source);
         }
+
+        // Set assetId last to trigger load — incondicional: o condicional
+        // deixava o assetId anterior vivo numa instância reutilizada
+        // quando o save trazia assetId vazio.
+        this.assetId = cfg.assetId || null;
     }
 }
