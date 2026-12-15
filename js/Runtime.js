@@ -125,6 +125,12 @@ class Runtime {
                 await this.loadProjectData(projeto);
             } else {
                 const gameFile = urlParams.get('game') || 'demo_game.json';
+                // Só caminhos relativos do mesmo host: um link com
+                // ?game=https://... fazia o player baixar (e executar os
+                // scripts de) um projeto de qualquer origem.
+                if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(gameFile)) {
+                    throw new Error('URL externa não permitida no parâmetro game');
+                }
                 await this.loadGameFromFile(gameFile);
             }
 

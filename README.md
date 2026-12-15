@@ -43,7 +43,7 @@
 ## ❓ Why Pure JavaScript?
 
 - **Full control** over the engine architecture
-- **Zero external dependencies** - easier to understand and maintain
+- **No engine runtime dependencies** - the editor loads JSZip from a CDN only for ZIP export (needs internet for that one feature); Vite is a dev-only build tool
 - **Easy to study and debug** - no framework magic
 - **Runs directly in the browser** - no build step required
 - **Focus on fundamentals** - learn core concepts, not frameworks
@@ -74,9 +74,8 @@ cd LuminaGameEngine
 
 ### 2. Open the Editor
 
-Open `index.html` in a modern browser (recommended: Chrome, Firefox, Edge)
+Serve this folder with a local server — opening `index.html` via `file://` does not load (ES modules and `fetch` are blocked from file URLs):
 
-> ⚠️ **Important**: Use a local server to avoid CORS issues:
 > ```bash
 > # Option 1: Python
 > python -m http.server 8000
@@ -87,6 +86,19 @@ Open `index.html` in a modern browser (recommended: Chrome, Firefox, Edge)
 > # Option 3: VS Code Live Server
 > # Install "Live Server" extension and right-click > "Open with Live Server"
 > ```
+
+Then open the local URL it prints in a modern browser (Chrome, Firefox, Edge).
+
+#### Development build (optional)
+
+The static-server path above needs no install. To use the Vite build — or run the test suite — you need Node.js `^20.19.0 || >=22.12.0`:
+
+```bash
+npm install
+npm run dev     # dev server (prints its /lumina/ URL)
+npm run build   # production build into dist/, served from the /lumina/ base path
+npm test        # headless test suite (node --test; works without install)
+```
 
 ### 3. Create Your First Game
 
@@ -130,12 +142,7 @@ Open `index.html` in a modern browser (recommended: Chrome, Firefox, Edge)
   
 
 ### Specific Guides
-- **[🎯 User Manual](docs/MANUAL_DE_USO.md)** - How to use the editor (Portuguese)
 - **[🏃 Player Movement Guide](docs/PLAYER_MOVEMENT_GUIDE.md)** - Detailed movement system ([English](docs/PLAYER_MOVEMENT_GUIDE.md) | [Português](docs/PLAYER_MOVEMENT_GUIDE.pt-BR.md))
-- **[✨ Particle System](docs/PARTICLE_SYSTEM.md)** - Particle guide (Portuguese)
-- **[💡 Lighting System](docs/tecnica/LIGHTING_SYSTEM.md)** - 2D Lighting (Portuguese)
-- **[📜 Scripting](docs/04_scripting.md)** - Creating scripts (Portuguese)
-- **[🎬 Animations](docs/03_animacoes.md)** - Animation system (Portuguese)
 - **[🎒 Advanced Inventory UI](docs/ADVANCED_INVENTORY_UI.md)** - 9-Slice and grid system ([English](docs/ADVANCED_INVENTORY_UI.md) | [Português](docs/ADVANCED_INVENTORY_UI.pt-BR.md))
 
 > 📝 **Note**: Documentation is currently available in Portuguese. English translation coming soon!
@@ -226,6 +233,7 @@ player.adicionarComponente('script_movement', new ScriptComponent());
 - [x] **ScriptComponent** - Custom scripts
 - [x] **CheckpointComponent** - Checkpoints
 - [x] **KillZoneComponent** - Death zones
+- [x] **SoundComponent** - Sound/music playback
 
 #### Systems
 - [x] **2D Physics** - Gravity, collisions
@@ -247,7 +255,6 @@ player.adicionarComponente('script_movement', new ScriptComponent());
 
 ### 🚧 Roadmap
 
-- [ ] Sound/music system
 - [ ] Tilemaps with auto-tiling
 - [ ] Pathfinding (A*)
 - [ ] Customizable shaders
@@ -302,7 +309,7 @@ More examples in the [complete documentation](docs/GAME_ENGINE_COMPLETA.pt-BR.md
 - **JavaScript ES6+** - Main language
 - **HTML5 Canvas** - Rendering
 - **CSS3** - Editor interface
-- **No external dependencies** - 100% vanilla
+- **Engine core has no runtime dependencies** - 100% vanilla (JSZip via CDN only for ZIP export; Vite only for development builds)
 
 ---
 
@@ -362,7 +369,7 @@ More examples in the [complete documentation](docs/GAME_ENGINE_COMPLETA.pt-BR.md
    - Color: #ff6600 (same as fire)
    - Intensity: 0.7
 
-More tutorials in the [user manual](documentation/MANUAL_DE_USO.md) (Portuguese).
+More tutorials in the [complete documentation](docs/GAME_ENGINE_COMPLETA.pt-BR.md) (Portuguese).
 
 ---
 
@@ -438,7 +445,7 @@ This project is open source under the MIT License.
 
 - **Bugs**: Open an [issue](https://github.com/uareke/LuminaGameEngine/issues)
 - **Features**: Suggest in [discussions](https://github.com/uareke/LuminaGameEngine/discussions)
-- **Documentation**: Check `/documentation`
+- **Documentation**: Check the [`docs/`](docs/) folder
 
 ---
 
@@ -463,7 +470,7 @@ Inspirations:
 ![Commits](https://img.shields.io/github/commit-activity/m/uareke/LuminaGameEngine)
 ![Issues](https://img.shields.io/github/issues/uareke/LuminaGameEngine)
 
-**Last Update**: December 2025  
+**Last Update**: December 2026  
 **Version**: 2.0  
 **Developer**: Alex Sandro Martins de Araujo
 
@@ -471,7 +478,7 @@ Inspirations:
 
 ## 🚀 Let's Build Amazing Games!
 
-**Start now** by opening `index.html` and creating your first game!
+**Start now** by serving this folder locally (see Quick Start) and creating your first game!
 
   <img src="assets/logo/lumina-logo.png" alt="Lumina Engine Logo" width="700">
 

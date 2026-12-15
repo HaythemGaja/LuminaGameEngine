@@ -1062,3 +1062,251 @@ node check_build.js       # PASS script / PASS css, exit 0 after build;
 export/bin drift          # cmp every bin file vs source: no drift
 ```
 
+---
+
+# Third pass (targeted: buildability, README accuracy, file-loading security)
+
+Scope per plan lane 4: only clean-checkout buildability, README
+accuracy, and security of file-loading paths. Pass 1–2 items were not
+redone; pass-1/pass-2 found-not-fixed entries are restated only where
+this pass re-verified them. Every fix below was reproduced against
+the pre-fix tree (probe script `/tmp/pass3_probe.mjs`: 4 FAILs before,
+all OK after; the new pin tests also fail 9/9 on a pristine copy and
+pass on the fixed tree).
+
+## Fixes
+
+- **T1. Project names executed as HTML in the editor (security).**
+  S69 escaped names in `log()` and the asset/audio/particle/animation
+  panels, but `EditorPrincipal` itself interpolated project-file
+  strings raw into `innerHTML` at ~30 sites. The hierarchy tree was
+  the worst: entity names (`EditorPrincipal.js` former line 2198) and
+  folder names (2100) render on every project load, so a crafted
+  project with `<img src=x onerror=…>` as an entity name ran script
+  in the editor origin as soon as the victim opened the file — before
+  any Play decision (script components, by design, only run in Play).
+  Added a module-scope `escHtml()` helper (line 44; escapes `&<>"'`,
+  `null/undefined → ''`) and routed every project-derived
+  interpolation through it: hierarchy (entity/folder names),
+  properties-panel header (`ent.nome/id/tipo/cor` attributes),
+  component-section titles/ids (covers script `displayName` + map
+  key), all asset/template/animation `<option>` templates (id +
+  name), dialogue speaker/text, item id + pickup message, script
+  name/key/`data-*` attributes and script-property values in both
+  field renderers, UI element names, asset picker, scene background
+  color inputs, script-editor header, and the exported player's
+  `<title>` (`config.nomeProjeto`). Internal literals (i18n titles,
+  the static component catalog at former lines 5149/5168, numeric
+  fields — see found-not-fixed) were left as-is. Diff-audited
+  against a pristine copy: every changed line is an `escHtml` wrap
+  plus the helper itself.
+
+- **T2. Runtime `?game=` fetched arbitrary origins (security).**
+  `js/Runtime.js` `init()` passed the `game` query parameter straight
+  to `fetch()`. A link like `…?game=https://hostile/x.json` made an
+  embedding page download — and then execute the scripts of — a
+  project from any origin willing to send CORS headers. `init()` now
+  rejects scheme URLs and protocol-relative URLs
+  (`/^([a-z][a-z0-9+.-]*:|\/\/)/i`, line 131); relative same-origin
+  paths (including the default `demo_game.json`) are unchanged. No
+  in-tree page hosts Runtime (it is embedder library code, kept per
+  S52), so this hardens downstream embedders at zero cost to them.
+
+- **T3. README doc links 404 on GitHub (both languages).**
+  Six relative links per README pointed at files that do not exist
+  (`docs/MANUAL_DE_USO(.pt-BR).md`, `docs/PARTICLE_SYSTEM(.pt-BR).md`,
+  `docs/tecnica/LIGHTING_SYSTEM(.pt-BR).md`, `docs/03_animacoes*`,
+  `docs/04_scripting*`, `documentation/MANUAL_DE_USO.md`; documented
+  in pass 1, never removed). A link checker now reports 0 dead
+  relative links (was 12). The five dead "Specific Guides" bullets
+  were removed in each README; the Tutorials closing line and the
+  Support section (`/documentation`) now point at
+  `docs/GAME_ENGINE_COMPLETA.pt-BR.md` / `docs/`, which exist.
+
+- **T4. READMEs claimed sound was unimplemented.** Both READMEs
+  listed "Sound/music system" (EN) / "Sistema de som/música" (PT) as
+  unchecked roadmap items and omitted SoundComponent from the
+  implemented list, while `SoundComponent` is implemented, wired in
+  the editor (properties panel, factory, export template, player.html
+  — S51/S61). Moved: `[x] **SoundComponent**` added to Implemented
+  Components in both languages; roadmap line deleted. The other
+  roadmap items were grep-verified absent (no auto-tiling,
+  pathfinding, shaders, visual scripting, mobile controls,
+  multiplayer, or plugin system in source).
+
+- **T5. READMEs claimed zero external dependencies.** Both claimed
+  "Zero/No external dependencies — 100% vanilla" (×2 each), while
+  `index.html` loads JSZip 3.10.1 from cdnjs (without it, ZIP export
+  logs `JSZip is not defined` and fails) and
+  Vite is a devDependency. Reworded in both languages/locations:
+  the engine core has no runtime dependencies; JSZip-via-CDN is used
+  only for ZIP export; Vite is dev-only. No code change (vendoring
+  JSZip is not a smallest-change fix; the failure is caught and
+  logged by the export catch block).
+
+- **T6. Quick Start told users to open `index.html` directly.**
+  Step 2 said "Open `index.html`" with the local-server warning as a
+  secondary note; via `file://` the editor cannot load (ES-module
+  imports and `fetch('project.json')` are blocked). Step 2 now leads
+  with serving the folder, and the closing "Start now by opening
+  `index.html`" lines say the same. Both languages.
+
+- **T7. No build/test instructions existed in either README.**
+  `npm install` / `npm run dev` / `npm run build` / `npm test` went
+  unmentioned (grep: zero hits). Added a short "Development build
+  (optional)" subsection after Quick Start step 2 in both languages,
+  stating the Node requirement and that the static path needs no
+  install. Verified every command it names (see Verification).
+
+- **T8. `engines.node` admitted Node 21, which Vite 7 refuses.**
+  `package.json` said `>=20.19.0` (S54); installed Vite 7.3.8 declares
+  `^20.19.0 || >=22.12.0`. Aligned to that exact range (pinned by
+  test). npm only warns by default, so this is metadata truthfulness
+  for the Node-21 user who would otherwise install-then-fail puzzled.
+
+- **T9. "Last Update: December 2025"** → December 2026 in both
+  READMEs (current date per session clock, Dec 2026).
+
+## Checked and clean (third pass)
+
+- **Clean checkout builds.** Simulated a fresh clone three ways:
+  (a) `git init` + `git add -A` in a copy — all 159 files present in
+  the tree are tracked-set (nothing needed is excluded by
+  `.gitignore`; the patterns only match absent artifacts/backups);
+  (b) fresh copy → `npm install` (30 packages) → `npm run build`
+  (Vite 7.3.8, ✓ built ~0.85 s, 15 static-copy items) →
+  `node check_build.js` PASS/PASS exit 0 → `npm test` green with and
+  without `node_modules`; (c) `npm run dev` boots and prints its
+  `/lumina/` URL on the fresh copy. Repeated after fixes on a second
+  fresh copy: install/build/tests all green (117/117).
+- **npm tarball** (`npm pack --dry-run`): 82 files; `index.html`,
+  `main.js`, `css/`, `i18n/`, `js/` (S54 additions) all ship.
+- **ZIP export paths**: every entry name in `exportarProjeto` is a
+  hardcoded literal (`project.json`, `bin/<fixed list>`,
+  `index.html`) — no asset/entity name reaches a zip path, so no
+  zip-slip vector; the download filename is date-based. Fetch
+  failures inside export are warn-only (already documented in
+  pass 2; every listed file exists and is static-copied).
+- **Other fetch/file paths**: `player.html` fetches a fixed
+  `project.json`; `carregarDemo` has a single fixed caller
+  (`demo_game.json`); file inputs are `accept`-hinted
+  (image/audio/project JSON); no `eval`, string-timeout, or
+  `document.write` anywhere in source (the single `new Function` is
+  ScriptComponent's compile step). TilePalette builds options via
+  `textContent`. The remaining S69 sites were re-read and are still
+  escaped.
+- **README code examples re-verified against source**: particle
+  `aplicarPreset('fogo')` exists with a `fogo` preset; dialogue
+  object-form API (pass-1 §12) matches; structure tree's single-file
+  `sistemas/` is accurate; version badges match `package.json` 2.0.0.
+
+## Found, not fixed (third pass, with mechanism)
+
+- **Project scripts are code: `new Function(source)`**
+  (`componentes/ScriptComponent.js:61`). Opening an untrusted project
+  and pressing Play (or exporting/running its player) executes the
+  project's script sources in the page origin. This is the engine's
+  core feature (script editor, generated templates) and cannot be
+  removed in a smallest-change pass; T1 removes the *silent* variant
+  (execution on mere load, via names) so code now runs only on the
+  explicit Play/export path a user chooses. Same trust model as
+  opening any untrusted game-engine project.
+- **Numeric property fields are not escaped in panel templates.**
+  ~40 `value="${comp.campo}"` sites interpolate technically-numeric
+  fields (`ent.largura`, offsets, volumes…). A crafted project can
+  store strings there (`desserializar` mostly copies raw), so the
+  breakout needs a non-number JSON value where a number belongs.
+  T1 deliberately scoped to string-typed fields (the S69 threat
+  class); wrapping the numeric sites with the same helper is the
+  follow-up if the owner wants belt-and-braces. No reachable crash:
+  `Math.round` sites already degrade to NaN→empty.
+- **Script-source-derived strings in the panel** (SECTION_ header
+  values at former line 3362, global-constant values) come from the
+  project's own script source — i.e. from code the user already
+  trusts to run in Play. Not separable from the script feature;
+  `varValue` was escaped anyway as it shares the edited lines.
+- **Internal catalog names unescaped** (component-picker `opt.nome`,
+  former lines 5149/5168; `createComponentHtml` icon): static
+  in-source literals plus i18n strings shipped in-tree. Trusted by
+  construction.
+- **Assets may carry remote URLs.** A project file can set an asset
+  `source`/`texturaUrl` to an `http(s)` URL; the browser then
+  requests it on load (Image/Audio decode only — no code execution,
+  but an IP/UA beacon to the project author). Removing remote-asset
+  support would break legitimately hosted assets; noted, not changed.
+- **No lockfile (restated from pass 2).** `.gitignore` still ignores
+  `package-lock.json`; a fresh clone resolves `vite ^7.3.0` at
+  install time. Verified today it lands on working 7.3.8, but
+  tomorrow's 7.x is unpinned. Owner decision (commit a lockfile or
+  accept floating devDeps); not changed here.
+- **`dist/` still excludes `player.html`/`project.json`/`demo_game.json`**
+  (rollup input is `index.html` only) and the npm tarball omits
+  `demo_game.json`, so the editor's Demo button fails gracefully
+  (`alert('Falha ao carregar demo…')`) from an npm install; serving
+  the repo root works. Deployment decisions, as in pass 2.
+- **Pass-1/2 found-not-fixed items all remain** (dead `*_BROKEN/_OLD`
+  paste methods, LightingSystem camera-transform inconsistency,
+  Vite `/lumina/` base, SpriteComponent smoothing early returns,
+  ScriptComponent non-primitive save drop, `Date.now()` ids
+  elsewhere, death-freeze contract, `LoopJogo.definirFPS`, Engine
+  listener teardown). T1 is
+  additive to S69, not a re-do: S69 covered panels/log, T1 covers
+  EditorPrincipal's own templates.
+
+## Tests (third pass)
+
+New `tests/pass3.test.js` (9 tests): engines range pin; every
+relative README link resolves (both languages); no `documentation/`
+links remain; SoundComponent implemented-vs-roadmap in both
+languages; `escHtml` functional behavior (extracted from the shipped
+source and executed); hierarchy + properties-panel + script-header
+escaping invariants; Runtime `?game=` rejection for
+`https://`/`//`/`data:` URLs with a recording fake `fetch`, plus a
+relative-path positive control.
+
+Exact results (Node v24.21.0):
+
+- `npm test` → **117 pass, 0 fail** (108 baseline + 9 new).
+- The 9 new pins run against a pristine pre-fix copy → **9 fail**
+  (evidence each pin binds to its fix).
+- `node --check` on every `.js` in the tree → **0 failures**.
+- Fresh copy (no `node_modules`): `npm install` OK → `npm run build`
+  ✓ (~0.85 s) → `check_build.js` PASS exit 0 → `npm test` 117/117.
+  Copied tree's build artifacts stay out of the real tree (real tree
+  has no `node_modules/`, `dist/`, or `package-lock.json`).
+
+Changed files this pass: `editor/EditorPrincipal.js` (T1),
+`js/Runtime.js` (T2), `package.json` (T8), `README.md`,
+`README.pt-BR.md` (T3–T7, T9), `tests/pass3.test.js` (new), and this
+appendix. No removals this pass except the dead README link
+sentences/bullets in T3 (content preserved via repointing where an
+equivalent target exists). `Runtime.js` is not in the `export/bin`
+set, so no bin re-sync was needed; the bin-drift pin still passes.
+
+## Unverified (plainly, third pass)
+
+- No browser run (per brief). Escaping was verified by executing the
+  shipped `escHtml` text headlessly, by source invariants, by the
+  Vite build, and by syntax checks — not by clicking the editor.
+  A name containing `&<>"'` now displays escaped in panels; values
+  round-trip because the browser decodes entities in attribute
+  values and text content.
+- `npm install` again warned that esbuild's postinstall script was
+  blocked by the sandbox allowScripts policy; Vite still built.
+  A normal-environment fresh clone should reconfirm once.
+- Node 21 behavior was not executed (only Node v24.21.0 exists here);
+  T8 rests on Vite 7.3.8's own `engines` declaration.
+
+## Verification commands (exact, third pass)
+
+```
+npm test                              # 117 pass, 0 fail
+node --test tests/pass3.test.js       # 9 pass (9 fail on pre-fix tree)
+node --check <each .js>               # 0 failures
+npm install && npm run build          # in a fresh copy: success ~0.85s
+node check_build.js                   # PASS/PASS exit 0 (fresh dist)
+python3 <readme link checker>         # 0 dead relative links (was 12)
+node /tmp/pass3_probe.mjs             # OK/OK after fixes (4 FAIL before)
+```
+
+

@@ -38,6 +38,15 @@ import { EditorLighting } from './EditorLighting.js';
 import { EditorAudio } from './EditorAudio.js';
 import { HistoryManager, CmdMoveEntity, CmdCreateEntity, CmdDeleteEntity, CmdChangeProperty, CmdResizeEntity } from './HistoryManager.js';
 
+// Escapa texto vindo do projeto (nomes, ids, textos) antes de interpolar em
+// innerHTML ou em valores de atributo (aspas inclusive): um nome com HTML de
+// um projeto aberto executava script na origem do editor.
+function escHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 class EditorPrincipal {
     constructor(canvas) {
         this.canvas = canvas;
@@ -2097,7 +2106,7 @@ class EditorPrincipal {
 
         // Conteúdo do Header (Nome e Ícone)
         const leftSide = document.createElement('div');
-        leftSide.innerHTML = `<span class="tree-icon">${pasta.aberta ? '📂' : '📁'}</span> <span class="tree-label">${pasta.nome}</span>`;
+        leftSide.innerHTML = `<span class="tree-icon">${pasta.aberta ? '📂' : '📁'}</span> <span class="tree-label">${escHtml(pasta.nome)}</span>`;
         leftSide.onclick = (e) => {
             e.stopPropagation();
             pasta.aberta = !pasta.aberta;
@@ -2195,7 +2204,7 @@ class EditorPrincipal {
 
         item.innerHTML = `
         <span class="tree-icon"> ${icones[entidade.tipo] || '❓'}</span>
-        <span class="tree-label" title="Duplo clique para renomear">${entidade.nome}</span>
+        <span class="tree-label" title="Duplo clique para renomear">${escHtml(entidade.nome)}</span>
     `;
 
         // Evento de Seleção
@@ -2272,7 +2281,7 @@ class EditorPrincipal {
                 <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
                     <div style="flex:1; margin-right:10px;">
                          <label style="font-size:10px; color:#aaa; display:block;">${i18n.t('properties.name')}</label>
-                         <input type="text" id="prop-nome" value="${ent.nome}" style="width:100%; background:#111; border:1px solid #444; color:white; padding:4px;">
+                         <input type="text" id="prop-nome" value="${escHtml(ent.nome)}" style="width:100%; background:#111; border:1px solid #444; color:white; padding:4px;">
                     </div>
                     <div style="width:30px;">
                         <label style="font-size:10px; color:#aaa; display:block;">${i18n.t('properties.enabled')}</label>
@@ -2282,11 +2291,11 @@ class EditorPrincipal {
                  <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
                     <div style="flex:1; margin-right:10px;">
                          <label style="font-size:10px; color:#aaa; display:block;">${i18n.t('entity.id')}</label>
-                         <input type="text" value="${ent.id}" disabled style="width:100%; background:#222; border:1px solid #333; color:#666; padding:4px; font-size:10px;">
+                         <input type="text" value="${escHtml(ent.id)}" disabled style="width:100%; background:#222; border:1px solid #333; color:#666; padding:4px; font-size:10px;">
                     </div>
                     <div style="flex:1;">
                          <label style="font-size:10px; color:#aaa; display:block;">${i18n.t('entity.type')}</label>
-                         <input type="text" value="${ent.tipo}" disabled style="width:100%; background:#222; border:1px solid #333; color:#666; padding:4px; font-size:10px;">
+                         <input type="text" value="${escHtml(ent.tipo)}" disabled style="width:100%; background:#222; border:1px solid #333; color:#666; padding:4px; font-size:10px;">
                     </div>
                  </div>
                  <div style="display:flex; justify-content:space-between; margin-bottom:5px; align-items: center;">
@@ -2341,13 +2350,13 @@ class EditorPrincipal {
         // Helper para criar accordion padrão
         const createComponentHtml = (id, nome, icon, color, contentHtml, removeBtn = false) => `
             <div class="component-box" style="background:#2a2a35; margin-bottom:2px; border-radius:4px; border-left: 3px solid ${color}; overflow:hidden;">
-                <div class="component-header ${getState(id)}" data-section="${id}" style="background:#333; padding:5px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; user-select:none;">
+                <div class="component-header ${getState(id)}" data-section="${escHtml(id)}" style="background:#333; padding:5px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; user-select:none;">
                     <div style="display:flex; align-items:center; gap:5px;">
                          <span style="font-size:14px;">${icon}</span>
-                         <span style="font-weight:bold; font-size:12px; color:#eee;">${nome}</span>
+                         <span style="font-weight:bold; font-size:12px; color:#eee;">${escHtml(nome)}</span>
                     </div>
                     <div style="display:flex; gap:10px;">
-                        ${removeBtn ? `<span class="btn-remove-component" data-comp-type="${id}" style="font-size:12px; cursor:pointer; color:#ff6b6b;" title="Remover Componente">✖</span>` : ''}
+                        ${removeBtn ? `<span class="btn-remove-component" data-comp-type="${escHtml(id)}" style="font-size:12px; cursor:pointer; color:#ff6b6b;" title="Remover Componente">✖</span>` : ''}
                         <span style="font-size:10px; color:#aaa;">▼</span>
                     </div>
                 </div>
@@ -2362,8 +2371,8 @@ class EditorPrincipal {
              <div style="margin-bottom:5px;">
                 <label style="font-size:10px; color:#aaa;">${i18n.t('visual.color')}</label>
                 <div style="display:flex; gap:5px;">
-                    <input type="color" id="prop-cor" value="${ent.cor}" style="height:24px; flex:1; padding:0; background:none; border:none;">
-                    <input type="text" value="${ent.cor}" style="flex:2; background:#111; border:1px solid #444; color:white; font-size:11px; padding:2px;">
+                    <input type="color" id="prop-cor" value="${escHtml(ent.cor)}" style="height:24px; flex:1; padding:0; background:none; border:none;">
+                    <input type="text" value="${escHtml(ent.cor)}" style="flex:2; background:#111; border:1px solid #444; color:white; font-size:11px; padding:2px;">
                 </div>
             </div>
             <div>
@@ -2409,7 +2418,7 @@ class EditorPrincipal {
                     <select id="prop-asset-sprite" style="width: 100%; padding: 4px; background: #111; color: white; border: 1px solid #444; font-size:11px;">
                         <option value="">${i18n.t('sprite.none')}</option>
                         ${this.assetManager ? this.assetManager.listarSprites().map(a =>
-                `<option value="${a.id}" ${(spriteComp.assetId === a.id) ? 'selected' : ''}>${a.nome}</option>`
+                `<option value="${escHtml(a.id)}" ${(spriteComp.assetId === a.id) ? 'selected' : ''}>${escHtml(a.nome)}</option>`
             ).join('') : ''}
                     </select>
                 </div>
@@ -2423,7 +2432,7 @@ class EditorPrincipal {
                     spriteHtml += `<div style="margin-bottom:5px;"><label style="font-size:10px; color:#aaa;">${i18n.t('sprite.autoplay')}</label>`;
                     spriteHtml += `<select class="prop-autoplay-anim" data-asset="${spriteComp.assetId}" style="width:100%; background:#333; color:white; border:none; font-size:10px;"><option value="">(None)</option>`;
                     for (const nomeAnim of Object.keys(asset.animacoes || {})) {
-                        spriteHtml += `<option value="${nomeAnim}" ${spriteComp.autoplayAnim === nomeAnim ? 'selected' : ''}>${nomeAnim}</option>`;
+                        spriteHtml += `<option value="${escHtml(nomeAnim)}" ${spriteComp.autoplayAnim === nomeAnim ? 'selected' : ''}>${escHtml(nomeAnim)}</option>`;
                     }
                     spriteHtml += `</select></div>`;
 
@@ -2431,7 +2440,7 @@ class EditorPrincipal {
                     spriteHtml += `<div style="font-size:10px; color:#aaa; margin-bottom:2px;">${i18n.t('sprite.available')}</div>`;
                     spriteHtml += `<div style="display:flex; flex-wrap:wrap; gap:5px;">`;
                     for (const nome of Object.keys(asset.animacoes || {})) {
-                        spriteHtml += `<div class="draggable-anim-source" draggable="true" data-anim-name="${nome}" style="background:#444; color:#fff; padding:2px 6px; border-radius:10px; font-size:10px; cursor:grab;">${nome}</div>`;
+                        spriteHtml += `<div class="draggable-anim-source" draggable="true" data-anim-name="${escHtml(nome)}" style="background:#444; color:#fff; padding:2px 6px; border-radius:10px; font-size:10px; cursor:grab;">${escHtml(nome)}</div>`;
                     }
                     spriteHtml += `</div></div>`;
                 }
@@ -2449,7 +2458,7 @@ class EditorPrincipal {
                 ];
 
                 for (const nome of animacoesPadrao) {
-                    spriteHtml += `<div style="background:#333; color:#888; padding:2px 6px; border-radius:10px; font-size:10px; border:1px dashed #555;">${nome}</div>`;
+                    spriteHtml += `<div style="background:#333; color:#888; padding:2px 6px; border-radius:10px; font-size:10px; border:1px dashed #555;">${escHtml(nome)}</div>`;
                 }
                 spriteHtml += `</div>`;
                 spriteHtml += `<div style="font-size:9px; color:#666; margin-top:5px; font-style:italic;">${i18n.t('sprite.animConfig')}</div>`;
@@ -2566,7 +2575,7 @@ class EditorPrincipal {
                 this.assetManager.assets.sprites.forEach(asset => {
                     if (asset.tipo === 'sprite' || asset.tipo === 'animacao') {
                         const selected = (asset.id === tileComp.assetId) ? 'selected' : '';
-                        optionsAssets += `<option value="${asset.id}" ${selected}>${asset.nome}</option>`;
+                        optionsAssets += `<option value="${escHtml(asset.id)}" ${selected}>${escHtml(asset.nome)}</option>`;
                     }
                 });
             }
@@ -2641,7 +2650,7 @@ class EditorPrincipal {
                 if (this.assetManager && this.assetManager.assets.sprites) {
                     this.assetManager.assets.sprites.forEach(asset => {
                         const selected = (asset.id === layer.assetId) ? 'selected' : '';
-                        optionsAssets += `<option value="${asset.id}" ${selected}>${asset.nome}</option>`;
+                        optionsAssets += `<option value="${escHtml(asset.id)}" ${selected}>${escHtml(asset.nome)}</option>`;
                     });
                 }
 
@@ -2746,7 +2755,7 @@ class EditorPrincipal {
                 if (this.assetManager && this.assetManager.assets.sprites) {
                     this.assetManager.assets.sprites.forEach(asset => {
                         const selected = (asset.id === diag.portrait) ? 'selected' : '';
-                        portraitOptions += `<option value="${asset.id}" ${selected}>${asset.nome}</option>`;
+                        portraitOptions += `<option value="${escHtml(asset.id)}" ${selected}>${escHtml(asset.nome)}</option>`;
                     });
                 }
 
@@ -2757,7 +2766,7 @@ class EditorPrincipal {
                             <button class="btn-remove-dialogue" data-index="${index}" style="background:transparent; color:#e74c3c; border:none; font-size:12px; cursor:pointer;">🗑️</button>
                         </div>
                         <div style="margin-bottom:4px;">
-                             <input type="text" class="dialogue-prop" data-index="${index}" data-prop="speaker" value="${diag.speaker}" placeholder="${i18n.t('dialogue.speakerPlaceholder')}" style="width:100%; background:#111; color:#4ecdc4; border:1px solid #333; font-size:11px; font-weight:bold; padding:2px;">
+                             <input type="text" class="dialogue-prop" data-index="${index}" data-prop="speaker" value="${escHtml(diag.speaker)}" placeholder="${i18n.t('dialogue.speakerPlaceholder')}" style="width:100%; background:#111; color:#4ecdc4; border:1px solid #333; font-size:11px; font-weight:bold; padding:2px;">
                         </div>
                         <div style="margin-bottom:4px;">
                             <label style="font-size:9px; color:#888;">🖼️ ${i18n.t('dialogue.portrait')}</label>
@@ -2766,7 +2775,7 @@ class EditorPrincipal {
                             </select>
                         </div>
                         <div>
-                             <textarea class="dialogue-prop" data-index="${index}" data-prop="text" placeholder="${i18n.t('dialogue.messagePlaceholder')}" style="width:100%; height:40px; background:#111; color:#ccc; border:1px solid #333; font-size:11px; padding:2px; resize:vertical;">${diag.text}</textarea>
+                             <textarea class="dialogue-prop" data-index="${index}" data-prop="text" placeholder="${i18n.t('dialogue.messagePlaceholder')}" style="width:100%; height:40px; background:#111; color:#ccc; border:1px solid #333; font-size:11px; padding:2px; resize:vertical;">${escHtml(diag.text)}</textarea>
                         </div>
                     </div>
                 `;
@@ -2834,7 +2843,7 @@ class EditorPrincipal {
             templates.forEach(template => {
                 const selected = (particleRef.templateId === template.id) ? 'selected' : '';
                 const icon = template.customizado ? '⭐' : '📦';
-                templateOptions += `<option value="${template.id}" ${selected}>${icon} ${template.nome}</option>`;
+                templateOptions += `<option value="${escHtml(template.id)}" ${selected}>${icon} ${escHtml(template.nome)}</option>`;
             });
 
             let particleHtml = `
@@ -3039,7 +3048,7 @@ class EditorPrincipal {
                 <div style="display:flex; gap:5px; margin-bottom:5px;">
                     <div style="flex:2;">
                          <label style="font-size:10px; color:#aaa;">${i18n.t('item.id')}</label>
-                         <input type="text" value="${itemComp.itemId}" class="plugin-prop" data-plugin="ItemComponent" data-prop="itemId" style="width:100%; background:#111; color:#f1c40f; border:1px solid #444; padding:5px; font-weight:bold;">
+                         <input type="text" value="${escHtml(itemComp.itemId)}" class="plugin-prop" data-plugin="ItemComponent" data-prop="itemId" style="width:100%; background:#111; color:#f1c40f; border:1px solid #444; padding:5px; font-weight:bold;">
                     </div>
                     <div style="flex:1;">
                          <label style="font-size:10px; color:#aaa;">${i18n.t('item.qty')}</label>
@@ -3071,7 +3080,7 @@ class EditorPrincipal {
                     if (this.assetManager && this.assetManager.assets.sprites) {
                         this.assetManager.assets.sprites.forEach(asset => {
                             const sel = (asset.id === itemComp.icon) ? 'selected' : '';
-                            opts += `<option value="${asset.id}" ${sel}>${asset.nome}</option>`;
+                            opts += `<option value="${escHtml(asset.id)}" ${sel}>${escHtml(asset.nome)}</option>`;
                         });
                     }
                     return opts;
@@ -3079,15 +3088,15 @@ class EditorPrincipal {
                      </select>
 
                     <label style="font-size:10px; color:#aaa;">${i18n.t('item.pickupSound')}</label>
-                     <div class="audio-dropzone" data-target="item-audio-${itemComp.itemId}" style="display:flex; gap:5px; border:1px dashed #f1c40f; padding:4px; border-radius:4px; margin-bottom:5px; background: rgba(241, 196, 15, 0.1);">
-                        <select id="item-audio-${itemComp.itemId}" class="plugin-prop" data-plugin="ItemComponent" data-prop="pickupSound" style="flex:1; background:#111; color:#f1c40f; border:none; padding:5px;">
+                     <div class="audio-dropzone" data-target="item-audio-${escHtml(itemComp.itemId)}" style="display:flex; gap:5px; border:1px dashed #f1c40f; padding:4px; border-radius:4px; margin-bottom:5px; background: rgba(241, 196, 15, 0.1);">
+                        <select id="item-audio-${escHtml(itemComp.itemId)}" class="plugin-prop" data-plugin="ItemComponent" data-prop="pickupSound" style="flex:1; background:#111; color:#f1c40f; border:none; padding:5px;">
                             <option value="">${i18n.t('item.defaultNone')}</option>
                             ${(() => {
                     let opts = '';
                     if (this.assetManager && this.assetManager.assets.sons) {
                         this.assetManager.assets.sons.forEach(asset => {
                             const sel = (asset.id === itemComp.pickupSound) ? 'selected' : '';
-                            opts += `<option value="${asset.id}" ${sel}>🎵 ${asset.nome}</option>`;
+                            opts += `<option value="${escHtml(asset.id)}" ${sel}>🎵 ${escHtml(asset.nome)}</option>`;
                         });
                     }
                     return opts;
@@ -3100,7 +3109,7 @@ class EditorPrincipal {
                     
                     <div style="margin-top:5px;">
                          <label style="font-size:10px; color:#aaa;">${i18n.t('item.pickupMessage')}</label>
-                         <input type="text" value="${itemComp.mensagemColeta || ''}" placeholder="${i18n.t('item.defaultPlaceholder')}" class="plugin-prop" data-plugin="ItemComponent" data-prop="mensagemColeta" style="width:100%; background:#111; color:#2ecc71; border:1px solid #444; padding:5px;">
+                         <input type="text" value="${escHtml(itemComp.mensagemColeta || '')}" placeholder="${i18n.t('item.defaultPlaceholder')}" class="plugin-prop" data-plugin="ItemComponent" data-prop="mensagemColeta" style="width:100%; background:#111; color:#2ecc71; border:1px solid #444; padding:5px;">
                     </div>
                 </div>
             </div>`;
@@ -3122,7 +3131,7 @@ class EditorPrincipal {
                     if (this.assetManager && this.assetManager.assets.sons) {
                         this.assetManager.assets.sons.forEach(asset => {
                             const sel = (asset.id === soundComp.assetId) ? 'selected' : '';
-                            opts += `<option value="${asset.id}" ${sel}>🎵 ${asset.nome}</option>`;
+                            opts += `<option value="${escHtml(asset.id)}" ${sel}>🎵 ${escHtml(asset.nome)}</option>`;
                         });
                     }
                     return opts;
@@ -3165,7 +3174,7 @@ class EditorPrincipal {
                 if (this.assetManager && this.assetManager.assets.sprites) {
                     this.assetManager.assets.sprites.forEach(asset => {
                         const sel = (asset.id === currentVal) ? 'selected' : '';
-                        opts += `<option value="${asset.id}" ${sel}>${asset.nome}</option>`;
+                        opts += `<option value="${escHtml(asset.id)}" ${sel}>${escHtml(asset.nome)}</option>`;
                     });
                 }
                 return opts;
@@ -3197,7 +3206,7 @@ class EditorPrincipal {
                     if (this.assetManager && this.assetManager.assets.sprites) {
                         this.assetManager.assets.sprites.forEach(asset => {
                             const sel = (asset.id === uiRef.imagemSlot) ? 'selected' : '';
-                            opts += `<option value="${asset.id}" ${sel}>${asset.nome}</option>`;
+                            opts += `<option value="${escHtml(asset.id)}" ${sel}>${escHtml(asset.nome)}</option>`;
                         });
                     }
                     return opts;
@@ -3212,7 +3221,7 @@ class EditorPrincipal {
                     if (this.assetManager && this.assetManager.assets.sprites) {
                         this.assetManager.assets.sprites.forEach(asset => {
                             const sel = (asset.id === uiRef.imagemSlotCheio) ? 'selected' : '';
-                            opts += `<option value="${asset.id}" ${sel}>${asset.nome}</option>`;
+                            opts += `<option value="${escHtml(asset.id)}" ${sel}>${escHtml(asset.nome)}</option>`;
                         });
                     }
                     return opts;
@@ -3278,11 +3287,11 @@ class EditorPrincipal {
                     <div style="margin-bottom:5px;">
                         <div style="font-size:10px; color:#aaa; margin-bottom:3px; display:flex; align-items:center; gap:5px;">
                             <span>🏷️</span> 
-                            <span style="font-weight:bold; color:#4ecdc4;">${script.scriptName || 'Script Sem Nome'}</span>
+                            <span style="font-weight:bold; color:#4ecdc4;">${escHtml(script.scriptName || 'Script Sem Nome')}</span>
                         </div>
                         <div style="display: flex; gap: 5px;">
-                            <button class="btn-edit-script-dynamic" data-script-id="${key}" style="flex:1; background:#333; color:#a0f0a0; border:1px solid #4ecdc4; padding:5px; cursor:pointer;">${i18n.t('script.btnEdit')}</button>
-                            <button class="btn-remove-script-dynamic" data-script-id="${key}" style="width:30px; background:#ff6b6b; color:white; border:none; padding:5px; cursor:pointer;">🗑️</button>
+                            <button class="btn-edit-script-dynamic" data-script-id="${escHtml(key)}" style="flex:1; background:#333; color:#a0f0a0; border:1px solid #4ecdc4; padding:5px; cursor:pointer;">${i18n.t('script.btnEdit')}</button>
+                            <button class="btn-remove-script-dynamic" data-script-id="${escHtml(key)}" style="width:30px; background:#ff6b6b; color:white; border:none; padding:5px; cursor:pointer;">🗑️</button>
                         </div>
                     </div>
                 `;
@@ -3413,18 +3422,18 @@ class EditorPrincipal {
                 html += `<label style="font-size:10px; color:#888;">${label}</label>`;
 
                 if (isAnimProp) {
-                    html += `<div class="anim-dropzone-script" data-script-id="${scriptId}" data-prop="${prop}" style="border:1px dashed #666; padding:4px; font-size:11px; color:#cfc; cursor:default;">${valor || '(None)'}</div>`;
+                    html += `<div class="anim-dropzone-script" data-script-id="${escHtml(scriptId)}" data-prop="${escHtml(prop)}" style="border:1px dashed #666; padding:4px; font-size:11px; color:#cfc; cursor:default;">${escHtml(valor || '(None)')}</div>`;
                 } else if (isAudioProp) {
-                    html += `<div class="audio-dropzone-script" data-script-id="${scriptId}" data-prop="${prop}" style="border:1px dashed #f1c40f; padding:4px; font-size:11px; color:#ffeaa7; cursor:default; background: rgba(241, 196, 15, 0.1);">🎵 ${valor || '(Solte Audio Aqui)'}</div>`;
+                    html += `<div class="audio-dropzone-script" data-script-id="${escHtml(scriptId)}" data-prop="${escHtml(prop)}" style="border:1px dashed #f1c40f; padding:4px; font-size:11px; color:#ffeaa7; cursor:default; background: rgba(241, 196, 15, 0.1);">🎵 ${escHtml(valor || '(Solte Audio Aqui)')}</div>`;
                 } else if (typeof valor === 'boolean') {
                     // Checkbox
-                    html += `<br><input type="checkbox" class="script-prop-input" data-script-id="${scriptId}" data-prop="${prop}" ${valor ? 'checked' : ''} data-type="boolean" style="cursor:pointer;">`;
+                    html += `<br><input type="checkbox" class="script-prop-input" data-script-id="${escHtml(scriptId)}" data-prop="${escHtml(prop)}" ${valor ? 'checked' : ''} data-type="boolean" style="cursor:pointer;">`;
                 } else if (prop === 'mensagem' || (typeof valor === 'string' && valor.length > 50)) {
                     // TextArea
-                    html += `<textarea class="script-prop-input" data-script-id="${scriptId}" data-prop="${prop}" data-type="string" style="width:100%; height:60px; background:#111; border:1px solid #333; color:white; font-size:10px; padding:2px; resize:vertical;">${valor || ''}</textarea>`;
+                    html += `<textarea class="script-prop-input" data-script-id="${escHtml(scriptId)}" data-prop="${escHtml(prop)}" data-type="string" style="width:100%; height:60px; background:#111; border:1px solid #333; color:white; font-size:10px; padding:2px; resize:vertical;">${escHtml(valor || '')}</textarea>`;
                 } else {
                     const inputType = typeof valor === 'number' ? 'number' : 'text';
-                    html += `<input type="${inputType}" class="script-prop-input" data-script-id="${scriptId}" data-prop="${prop}" value="${valor}" data-type="${typeof valor}" style="width:100%; background:#111; border:1px solid #333; color:white; font-size:10px; padding:2px; transition: border-color 0.2s;">`;
+                    html += `<input type="${inputType}" class="script-prop-input" data-script-id="${escHtml(scriptId)}" data-prop="${escHtml(prop)}" value="${escHtml(valor)}" data-type="${typeof valor}" style="width:100%; background:#111; border:1px solid #333; color:white; font-size:10px; padding:2px; transition: border-color 0.2s;">`;
                 }
                 html += `</div>`;
             });
@@ -4755,7 +4764,7 @@ class EditorPrincipal {
                 else if (el.tipo === 'inventario') icon = '🎒';
 
                 const displayName = el.nome || el.tipo;
-                item.innerHTML = `<span>${icon}</span><span style="font-size:12px;">${displayName}</span>`;
+                item.innerHTML = `<span>${icon}</span><span style="font-size:12px;">${escHtml(displayName)}</span>`;
                 item.onclick = () => editElement(index);
                 listContainer.appendChild(item);
             });
@@ -4901,7 +4910,7 @@ class EditorPrincipal {
                         padding: 8px; margin-bottom: 5px; background: #333; border-radius: 4px;
                         cursor: pointer; border: 1px solid #444; transition: all 0.2s;
                     `;
-                    item.innerHTML = `<span style="color:#4ecdc4;">🖼️</span> ${asset.nome}`;
+                    item.innerHTML = `<span style="color:#4ecdc4;">🖼️</span> ${escHtml(asset.nome)}`;
 
                     item.onmouseenter = () => item.style.background = '#4ecdc4';
                     item.onmouseleave = () => item.style.background = '#333';
@@ -5360,8 +5369,8 @@ class EditorPrincipal {
             <div style="margin-bottom:15px;">
                 <label style="display:block; font-size:12px; color:#aaa; margin-bottom:5px;">Cor de Fundo (Background)</label>
                 <div style="display:flex; gap:10px;">
-                    <input type="color" id="cfg-bg-color" value="${this.sceneConfig.backgroundColor}" style="height:30px; cursor:pointer;">
-                    <input type="text" id="cfg-bg-text" value="${this.sceneConfig.backgroundColor}" style="flex:1; background:#111; color:white; border:1px solid #444; padding:5px;">
+                    <input type="color" id="cfg-bg-color" value="${escHtml(this.sceneConfig.backgroundColor)}" style="height:30px; cursor:pointer;">
+                    <input type="text" id="cfg-bg-text" value="${escHtml(this.sceneConfig.backgroundColor)}" style="flex:1; background:#111; color:white; border:1px solid #444; padding:5px;">
                 </div>
             </div>
 
@@ -5590,9 +5599,9 @@ class EditorPrincipal {
                                 <label style="font-size: 10px; color: #4ecdc4;">${varName}</label>
                                 <input type="text" 
                                        class="input-script-constant" 
-                                       data-script-id="${nome}" 
+                                       data-script-id="${escHtml(nome)}" 
                                        data-var-name="${varName}"
-                                       value="${varValue}" 
+                                       value="${escHtml(varValue)}" 
                                        readonly 
                                        placeholder="Arrastar..."
                                        style="width: 80px; background: #1a1a2e; border: 1px dashed #555; color: #fff; font-size: 11px; padding: 2px;">
@@ -5619,7 +5628,7 @@ class EditorPrincipal {
                                 // Checkbox
                                 inputHtml = `
                                     <input type="checkbox" class="input-propriedade-script" 
-                                           data-script-id="${nome}" data-prop="${key}" data-type="${tipoValor}"
+                                           data-script-id="${escHtml(nome)}" data-prop="${escHtml(key)}" data-type="${tipoValor}"
                                            ${valor ? 'checked' : ''}
                                            style="cursor: pointer;">
                                 `;
@@ -5627,17 +5636,17 @@ class EditorPrincipal {
                                 // TextArea para mensagens ou textos longos
                                 inputHtml = `
                                     <textarea class="input-propriedade-script" 
-                                           data-script-id="${nome}" data-prop="${key}" data-type="${tipoValor}"
+                                           data-script-id="${escHtml(nome)}" data-prop="${escHtml(key)}" data-type="${tipoValor}"
                                            style="width: 100%; height: 60px; background: #111; border: 1px solid #444; color: #fff; font-size: 11px; padding: 2px; resize: vertical;"
-                                    >${valor}</textarea>
+                                    >${escHtml(valor)}</textarea>
                                 `;
                             } else {
                                 // Input Normal
                                 const inputType = tipoValor === 'number' ? 'number' : 'text';
                                 inputHtml = `
                                     <input type="${inputType}" class="input-propriedade-script" 
-                                           data-script-id="${nome}" data-prop="${key}" data-type="${tipoValor}"
-                                           value="${valor}" 
+                                           data-script-id="${escHtml(nome)}" data-prop="${escHtml(key)}" data-type="${tipoValor}"
+                                           value="${escHtml(valor)}" 
                                            style="width: 60px; background: #111; border: 1px solid #444; color: #fff; font-size: 11px; padding: 2px;">
                                 `;
                             }
@@ -5677,8 +5686,8 @@ class EditorPrincipal {
                 scriptsHtml += `
     <div style="background: rgba(0,0,0,0.3); padding: 5px; border-radius: 4px; margin-bottom: 5px; border-left: 2px solid #4ecdc4;" >
                         <div style="font-size: 11px; margin-bottom: 5px; color: #aaa; display: flex; justify-content: space-between;">
-                            <span>📜 ${nomeDisplay}</span>
-                            <span style="font-size: 9px; opacity: 0.5;">${nome}</span>
+                            <span>📜 ${escHtml(nomeDisplay)}</span>
+                            <span style="font-size: 9px; opacity: 0.5;">${escHtml(nome)}</span>
                         </div>
                         
                         <div style="margin-bottom: 8px; padding-left: 5px; border-left: 1px solid #333;">
@@ -5687,8 +5696,8 @@ class EditorPrincipal {
                         </div>
 
                         <div style="display: flex; gap: 5px;">
-                            <button class="btn-edit-script-dynamic" data-script-id="${nome}" style="flex: 1; background: #4ecdc4; color: #1a1a2e; border: none; padding: 4px; border-radius: 4px; cursor: pointer; font-size: 11px;">${i18n.t('script.btnEdit')}</button>
-                            <button class="btn-remove-script-dynamic" data-script-id="${nome}" style="flex: 0 0 30px; background: #ff6b6b; color: white; border: none; padding: 4px; border-radius: 4px; cursor: pointer;">🗑️</button>
+                            <button class="btn-edit-script-dynamic" data-script-id="${escHtml(nome)}" style="flex: 1; background: #4ecdc4; color: #1a1a2e; border: none; padding: 4px; border-radius: 4px; cursor: pointer; font-size: 11px;">${i18n.t('script.btnEdit')}</button>
+                            <button class="btn-remove-script-dynamic" data-script-id="${escHtml(nome)}" style="flex: 0 0 30px; background: #ff6b6b; color: white; border: none; padding: 4px; border-radius: 4px; cursor: pointer;">🗑️</button>
                         </div>
                     </div >
     `;
@@ -5903,7 +5912,7 @@ class EditorPrincipal {
         `;
 
         const header = document.createElement('div');
-        header.innerHTML = `<h3> Editando Script: ${ent.nome}</h3> `;
+        header.innerHTML = `<h3> Editando Script: ${escHtml(ent.nome)}</h3> `;
         header.style.marginBottom = '10px';
         header.style.color = '#fff';
 
@@ -6248,7 +6257,7 @@ class EditorPrincipal {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lumina Player - ${projetoCompleto.config.nomeProjeto || 'Meu Jogo'}</title>
+    <title>Lumina Player - ${escHtml(projetoCompleto.config.nomeProjeto || 'Meu Jogo')}</title>
     <style>
         body { margin: 0; overflow: hidden; background: #000; color: #fff; font-family: sans-serif; }
         canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
