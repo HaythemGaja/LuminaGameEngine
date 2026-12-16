@@ -157,6 +157,7 @@ body {
 }
 
 #btn-criar:hover .dropdown-criar,
+#btn-criar:focus-within .dropdown-criar,
 .dropdown-criar:hover {
     display: flex;
 }

@@ -1309,4 +1309,227 @@ python3 <readme link checker>         # 0 dead relative links (was 12)
 node /tmp/pass3_probe.mjs             # OK/OK after fixes (4 FAIL before)
 ```
 
+---
+
+# Fourth pass (performance + accessibility only)
+
+Scope per order: new theme only — measurable per-frame waste and
+unreachable controls. Pass 1–3 items were not redone. Every fix below
+was measured or traced on the pre-fix tree first (probe
+`/tmp/pass4_probe.mjs`, Node v24.21.0, stub contexts) and pinned by a
+new test; candidates that did not clear the bar were left alone and
+are listed under Found-not-fixed with their numbers. No layout,
+content, or feature changes; no removals this pass.
+
+## Fixes
+
+### Performance
+
+- **Perf-1. Tilemap redraw re-parsed every tile key every frame.**
+  `TilemapComponent.desenhar` iterated `Object.entries(this.tiles)`
+  (full allocation) and per tile ran `key.split(',').map(Number)` plus
+  recomputed scale/viewport/margin/cull bounds that never change
+  during the loop. At the shipped demo size (2,319 tiles in
+  `project.json`/`demo_game.json`) the probe measured **2.09 ms/frame**
+  for this call alone (~12% of a 60 fps budget, most tiles culled).
+  Fix: hoist scale/size/zoom/viewport/margin/cull-edges above the
+  loop, iterate `for…in`, parse the key with one `indexOf` + two
+  `Number(slice)` (malformed no-comma keys keep the old NaN
+  semantics), and `renderizar`'s non-empty check no longer allocates
+  `Object.keys` for all tiles to count them. Draw calls are identical
+  (behavior pin test compares the exact recorded call sequence).
+  Probe after: **0.56 ms/call (3.7× faster)**. `export/bin` copy
+  re-synced byte-for-byte.
+- **Perf-2. SpriteComponent warned per sprite per frame.**
+  `atualizar()` ran 60×/s/entity; both failure branches called
+  `console.warn` unconditionally: no `window.editor.assetManager`
+  (the root `player.html` path, which never sets `window.editor` —
+  probe: **600 warns in 600 calls**; the shipped demo has 16 sprites,
+  i.e. ~960 warns/s with the console open) and asset-id-not-found.
+  Fix: warn-once flags (`_warnedNoAssetManager`,
+  `_warnedAssetNotFound`); the asset sync itself still runs every
+  frame, so a manager/asset appearing later still syncs — only the
+  repeated warning is suppressed. Probe after: **1 warn in 600
+  calls** (each branch). `export/bin` copy re-synced.
+
+### Accessibility (unreachable or unnamed controls)
+
+- **A11y-1. Create menu was hover-only.** `#btn-criar` had
+  `role="button" tabindex="0"` but the dropdown opened only via
+  `#btn-criar:hover` CSS (`display:none` otherwise removes the items
+  from the tab order) and no keydown handler existed — keyboard
+  users could focus "Criar" and never reach Player/NPC/Object/UI/
+  Tilemap/Enemy creation. Fix: `#btn-criar:focus-within` shows the
+  menu (Tab onto the button or any item keeps it open),
+  `aria-haspopup`/`aria-label` on the trigger, and Enter/Space on
+  the trigger focuses the first item (target-guarded so Enter on an
+  item stays the native button click).
+- **A11y-2. Sprite-editor upload area was click/drag only.**
+  `#upload-area` (the sprite sheet modal's only upload trigger; the
+  file input is `hidden`) had `onclick` + drag-drop but no
+  `tabindex`/role/key handler. Fix: `tabindex="0" role="button"
+  aria-label="Carregar sprite sheet"` + Enter/Space →
+  `inputFile.click()` in `EditorSpriteSheet`.
+- **A11y-3. Hierarchy tree was mouse-only.** Entity items, folder
+  headers, and the folder +/× spans were click-only divs/spans — no
+  keyboard path to entity selection existed at all (canvas selection
+  is also mouse-only), and selection gates the properties panel and
+  the Delete shortcut. Fix: `tabIndex=0` + Enter/Space on entity
+  items (select), folder label (toggle open), subfolder/delete spans
+  (synthetic `click()`, same handlers), the animation-list items
+  (select) and their ✖ delete spans (with `stopPropagation` so the
+  bubbled keydown doesn't also select the just-deleted animation),
+  and the properties-panel component-remove ✖ spans
+  (`tabindex`/`role`/`aria-label` in the template + keydown in the
+  existing `forEach` wiring).
+- **A11y-4. Icon-only buttons had no accessible name.** Toolbar and
+  modal buttons whose entire label is an emoji/symbol (🔍 ✋ 🔨 ✨ 💡
+  👁️ 🎯 🎵 🔊 ▶ ✖ ▼ + ✏️ 🧽 🧱 ✕) announced only the glyph;
+  `title` tooltips are not a reliable name. Fix: `aria-label` on all
+  of them in `index.html` (20 buttons, text taken from the existing
+  titles) and on the dynamic-template equivalents
+  (`btn-close-audio-editor`, `btn-close-lighting`, `btn-close-ui`,
+  `btn-close-picker`, both `btn-del-hitbox` templates). The settings
+  button already had an img `alt` and was left alone.
+- **A11y-5. Visible labels were not associated with their inputs.**
+  10 static `<label>`s in `index.html` (grid size, sprite frame
+  w/h, anim FPS, frame w/h, offset x/y, draw w/h) sat next to their
+  inputs with no `for` and no wrapping, so assistive tech announced
+  bare edit fields. Fix: `for="…"` added to each (no visual change).
+  The focusable game canvas also gained
+  `aria-label="Área de edição e simulação do jogo"` (it had
+  `tabindex="0"` but no name).
+
+## Measured and left alone (did not clear the bar)
+
+Probe `/tmp/pass4_probe.mjs` numbers, pre-fix tree:
+
+- **CollisionComponent scene scans.** `atualizar()` runs three
+  full-scene `filter` scans (`verificarColisaoMapa`,
+  `verificarColisaoEntidades`, `verificarTriggers`) per collision
+  entity per frame: **0.06 ms/frame at demo scale** (20 entities,
+  16 colliders — the shipped scenes), 2.0 ms/frame at 200 entities.
+  At real shipped scale it's noise; a real fix needs a broadphase or
+  per-frame cached lists, and `engine.entidades` is mutated mid-frame
+  (pickups, deaths) so a cache needs mutation invalidation at every
+  direct-array site in the editor — not a smallest-change fix.
+  Documented here with the numbers instead.
+- **Editor per-frame sort.** `EditorPrincipal.renderizar` copies and
+  sorts the entity list every frame (`[...listaEntidades].sort`),
+  bypassing `Engine`'s lazy dirty-flag sort (its `renderizar` is
+  replaced by binding, pass-1 §5 territory). Trivial at demo scale
+  (20 entities); caching it needs invalidation at every
+  push/splice/z-swap site in the 6,700-line editor, including the
+  z-order buttons that swap the live array directly. Not changed.
+- **`Engine.renderizar` component lookups.** 4× `obterComponente`
+  (`Map.get`) per entity per frame for culling exceptions — same
+  probe scale as above, sub-noise in shipped scenes. Not changed.
+
+## Found, not fixed (fourth pass, with mechanism)
+
+- **Canvas manipulation is still mouse-only by nature.** Click-select,
+  drag-move, resize/rotate handles on the game canvas, tile-palette
+  cell picking, animation frame picking on `canvas-anim-editor`, and
+  drag-and-drop asset placement have no keyboard equivalents. A11y-3
+  gives keyboard users selection → properties panel (numeric x/y,
+  Delete) but no keyboard move/resize on canvas; that needs a mode
+  design (e.g. arrow-key nudge), beyond a smallest-change pass.
+- **Modals have no dialog semantics or focus management.** No
+  `role="dialog"`/`aria-modal`, no initial focus, no trap, no
+  focus-return on close. Contents are native `<button>`/`<input>` in
+  DOM order, so they are Tab-operable today; adding semantics without
+  focus handling would be cosmetic. Noted for a dedicated pass.
+- **`aria-label`s are static pt-BR.** They match the existing
+  `title` attributes (also pt-BR statics, except the three
+  `data-i18n-title` buttons: audio manager, mute, play).
+  `LanguageManager.updateDOM` re-translates `title` on language
+  switch but not `aria-label`, so an English-mode screen reader
+  hears pt-BR names for those buttons. Syncing them in
+  `LanguageManager` is the follow-up; a static pt-BR name still
+  beats the emoji glyph it replaced.
+- **Player shells' canvases remain unnamed.** `player.html` /
+  `export/index.html` `#game-canvas` has no `tabindex`/label. Game
+  keyboard input is listened on `window` by `Engine`, so play works
+  regardless of focus; a label alone would not make canvas-drawn
+  gameplay screen-reader-operable. Left as-is.
+- **JSZip CDN script is parser-blocking** (`index.html` head, no
+  `async`/`defer`). `defer` would very likely be safe (nothing runs
+  before module init clicks Export), but it's a host-page loading
+  decision already documented in pass 3 (T5); not measured here, so
+  not changed under "evidence first".
+- **Pass 1–3 found-not-fixed items all remain** (dead `*_BROKEN/_OLD`
+  paste methods, LightingSystem camera-transform inconsistency,
+  `LoopJogo.definirFPS`, Engine listener teardown, death-freeze
+  contract, Vite `/lumina/` base, no lockfile, `dist/` excluding
+  `player.html`, project-scripts-are-code trust model). None were
+  redone in this pass.
+
+## Tests (fourth pass)
+
+New `tests/pass4.test.js` (12 tests): sprite warn-once in both
+branches (functional, counting `console.warn` over 240 updates) +
+silent found-asset control; tilemap draw-call sequence pin
+(visible drawn, missing-asset placeholder, off-screen culled —
+identical before/after) + no-per-tile-parse invariant; dropdown
+`:focus-within` + keydown invariants; upload-area tabindex/role +
+keydown; hierarchy/animation/component-remove keyboard invariants;
+static + dynamic icon-only-button accessible-name sweeps (generic
+parse, not a button list); the 10 label associations; canvas name.
+
+Exact results (Node v24.21.0):
+
+- `npm test` → **129 pass, 0 fail** (117 baseline + 12 new).
+- New tests on the pre-fix tree: **10 fail**, 2 pass by design (the
+  found-asset control and the tilemap behavior pin, which pass
+  before and after — they pin unchanged behavior, not the fix).
+- `node --check` on every `.js` in the tree → **106 files, 0 failures**.
+- Build: a fresh-copy build was attempted first but `/tmp` hit its
+  disk quota mid-copy (host environment, unrelated to the tree), so
+  the build ran in place instead: `npm install` OK (same esbuild
+  postinstall warning as passes 1–3; Vite still runs) →
+  `npm run build` ✓ built in ~0.9 s (44 modules, main bundle
+  566 kB, chunk-size warning only, 15 static-copy items) →
+  `node check_build.js` PASS script / PASS CSS, exit 0. `dist/`,
+  `node_modules/`, `package-lock.json` removed afterward; `npm test`
+  re-verified green (129/129) on the clean tree.
+
+Changed files this pass: `componentes/TilemapComponent.js`,
+`componentes/SpriteComponent.js` (+ their `export/bin/componentes/`
+copies, re-synced — the bin-drift pin passes), `css/editor.css`,
+`index.html`, `editor/EditorPrincipal.js`, `editor/EditorSpriteSheet.js`,
+`editor/EditorAnimation.js`, `editor/EditorAudio.js`,
+`editor/EditorLighting.js`, `tests/pass4.test.js` (new), and this
+appendix. No removals.
+
+## Unverified (plainly, fourth pass)
+
+- No browser run and no screen reader (per brief). Keyboard paths
+  were verified by tracing the handlers and by headless tests; the
+  a11y attributes by parsing the shipped HTML/CSS/JS. Nobody has
+  pressed Tab through the editor or listened to announcements —
+  the `:focus-within` dropdown, Enter/Space handlers, and tree
+  navigation should get one real-browser pass by the owner.
+- Probe timings are headless stub-context numbers on this machine
+  (Node, no real canvas rasterization); they measure the JS-side
+  iteration/allocation work this pass removed, not GPU draw cost.
+  The demo-scale collision/editor-sort items were left on those
+  numbers — a browser profile on a 200-entity scene could revisit
+  the collision conclusion.
+- The in-place build (above) stands in for the usual fresh-copy
+  build, which the `/tmp` quota blocked; the tree itself had no
+  `node_modules/`/`dist/` when it ran, same as a fresh clone plus
+  the fixes.
+
+## Verification commands (exact, fourth pass)
+
+```
+npm test                              # 129 pass, 0 fail
+node --test tests/pass4.test.js       # 12 pass (10 fail on pre-fix tree)
+node --check <each .js>               # 106 files, 0 failures
+node /tmp/pass4_probe.mjs             # warns 600->1; tilemap 2.09->0.56 ms/call
+npm install && npm run build          # in place (see above): success ~0.9s
+node check_build.js                   # PASS script / PASS css, exit 0
+cmp <src> export/bin/<same>           # Tilemap/SpriteComponent byte-identical
+```
+
 

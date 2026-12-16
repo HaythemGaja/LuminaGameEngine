@@ -121,7 +121,7 @@ export class EditorAnimation {
                     <span style="font-size:10px; color:#aaa;">Y:</span><input type="number" id="hb-y" style="width:40px; background:#111; color:white; border:1px solid #444; padding:2px;" value="0">
                     <span style="font-size:10px; color:#aaa;">W:</span><input type="number" id="hb-w" style="width:40px; background:#111; color:white; border:1px solid #444; padding:2px;" value="32">
                     <span style="font-size:10px; color:#aaa;">H:</span><input type="number" id="hb-h" style="width:40px; background:#111; color:white; border:1px solid #444; padding:2px;" value="32">
-                    <button id="btn-del-hitbox" style="background:#c0392b; color:white; border:none; padding:2px 6px; cursor:pointer;" title="Remover Hitbox do Frame">✖</button>
+                    <button id="btn-del-hitbox" style="background:#c0392b; color:white; border:none; padding:2px 6px; cursor:pointer;" title="Remover Hitbox do Frame" aria-label="Remover hitbox do frame">✖</button>
                 </div>
             `;
 
@@ -442,7 +442,7 @@ export class EditorAnimation {
                     Y: <input type="number" id="hb-y" style="width:40px" value="0">
                     W: <input type="number" id="hb-w" style="width:40px" value="32">
                     H: <input type="number" id="hb-h" style="width:40px" value="32">
-                    <button id="btn-del-hitbox" class="btn-danger" style="padding: 2px 5px;">✖</button>
+                    <button id="btn-del-hitbox" class="btn-danger" style="padding: 2px 5px;" aria-label="Remover hitbox do frame">✖</button>
                 </div>
             `;
             // Insert after canvas container (assuming structure)
@@ -680,7 +680,18 @@ export class EditorAnimation {
             li.className = 'anim-item ' + (this.nomeAnimacaoSelecionada === nome ? 'selected' : '');
             li.innerHTML = `<span>${String(nome).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span> <span class="del">✖</span>`;
             li.querySelector('span').onclick = () => this.selecionarAnimacao(nome);
-            li.querySelector('.del').onclick = (e) => { e.stopPropagation(); delete this.spriteTemp.animacoes[nome]; this.atualizarListaAnimacoes(); };
+            li.tabIndex = 0;
+            li.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.selecionarAnimacao(nome); }
+            });
+            const delSpan = li.querySelector('.del');
+            delSpan.onclick = (e) => { e.stopPropagation(); delete this.spriteTemp.animacoes[nome]; this.atualizarListaAnimacoes(); };
+            delSpan.tabIndex = 0;
+            delSpan.setAttribute('role', 'button');
+            delSpan.setAttribute('aria-label', 'Apagar animação');
+            delSpan.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); delSpan.click(); }
+            });
             list.appendChild(li);
         });
     }

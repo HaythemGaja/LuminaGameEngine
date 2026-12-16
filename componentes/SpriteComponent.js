@@ -15,6 +15,8 @@ export class SpriteComponent {
         // Vinculação com Asset
         this._assetId = null;
         this.ultimoAssetId = null; // Cache para detectar mudança
+        this._warnedNoAssetManager = false; // Warn-once: atualizar() roda por frame
+        this._warnedAssetNotFound = false;
 
         // Dados de Animação
         this.animacoes = {}; // 'nome' => { frames: [0, 1], speed: 10, loop: true }
@@ -314,11 +316,16 @@ export class SpriteComponent {
 
                     this.ultimoAssetId = this.assetId;
                 }
-            } else {
+            } else if (!this._warnedAssetNotFound) {
+                // Uma vez só: este caminho roda a cada frame (60/s por sprite)
+                this._warnedAssetNotFound = true;
                 console.warn('[SpriteComponent.atualizar] Asset não encontrado no AssetManager!');
             }
         } else {
-            if (this.assetId) {
+            if (this.assetId && !this._warnedNoAssetManager) {
+                // Uma vez só: sem isto, o player raiz (sem window.editor)
+                // emitia este warn por sprite por frame.
+                this._warnedNoAssetManager = true;
                 // typeof window: referência direta quebrava headless/Node
                 console.warn('[SpriteComponent.atualizar] AssetManager não disponível! window.editor:', typeof window !== 'undefined' ? window.editor : undefined);
             }

@@ -43,7 +43,7 @@ export class EditorLighting {
             ">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                 <h2 style="color: #4ecdc4; margin: 0;">💡 Editor de Iluminação</h2>
-                <button id="btn-close-lighting" style="background: #ff6b6b; color: white; border: none; padding: 5px 15px; border-radius: 4px; cursor: pointer;">✕</button>
+                <button id="btn-close-lighting" aria-label="Fechar" style="background: #ff6b6b; color: white; border: none; padding: 5px 15px; border-radius: 4px; cursor: pointer;">✕</button>
             </div>
 
             <!-- Seção de Presets -->

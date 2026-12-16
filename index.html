@@ -24,7 +24,7 @@
             <!-- Grupo: Ferramentas de Criação -->
             <div class="toolbar-group">
                 <!-- CORREÇÃO: Usando DIV em vez de BUTTON para permitir dropdown dentro (HTML Válido) -->
-                <div class="btn-tool" id="btn-criar" data-action="criar" role="button" tabindex="0">
+                <div class="btn-tool" id="btn-criar" data-action="criar" role="button" tabindex="0" aria-haspopup="true" aria-label="Criar entidade">
                     <span data-i18n="btn.create">Criar</span>
                     <div class="dropdown-criar" id="dropdown-criar">
                         <button data-tipo="player">👤 Player</button>
@@ -33,25 +33,25 @@
                         <button data-tipo="menu">📋 Menu UI</button>
                     </div>
                 </div>
-                <button class="btn-tool" data-tool="selecionar" title="Selecionar (V)">🔍</button>
-                <button class="btn-tool" data-tool="mover" title="Mover (G)">✋</button>
-                <button class="btn-tool" id="btn-tile-palette" title="Paleta de Tiles (Construir)">🔨</button>
-                <button class="btn-tool" id="btn-particle-editor" title="Editor de Partículas">✨</button>
-                <button class="btn-tool" id="btn-lighting-editor" title="Editor de Iluminação">💡</button>
-                <button class="btn-tool" id="btn-toggle-gizmos" title="Mostrar/Ocultar Gizmos (Colliders)"
+                <button class="btn-tool" data-tool="selecionar" title="Selecionar (V)" aria-label="Selecionar (V)">🔍</button>
+                <button class="btn-tool" data-tool="mover" title="Mover (G)" aria-label="Mover (G)">✋</button>
+                <button class="btn-tool" id="btn-tile-palette" title="Paleta de Tiles (Construir)" aria-label="Paleta de Tiles (Construir)">🔨</button>
+                <button class="btn-tool" id="btn-particle-editor" title="Editor de Partículas" aria-label="Editor de Partículas">✨</button>
+                <button class="btn-tool" id="btn-lighting-editor" title="Editor de Iluminação" aria-label="Editor de Iluminação">💡</button>
+                <button class="btn-tool" id="btn-toggle-gizmos" title="Mostrar/Ocultar Gizmos (Colliders)" aria-label="Mostrar/Ocultar Gizmos (Colliders)"
                     style="border-color: #444; color: #666; opacity: 0.7;">
                     👁️
                 </button>
-                <button class="btn-tool" id="btn-camera-reset" title="Resetar Câmera (Home)">
+                <button class="btn-tool" id="btn-camera-reset" title="Resetar Câmera (Home)" aria-label="Resetar Câmera (Home)">
                     🎯
                 </button>
                 <div class="toolbar-separator" style="width:1px; height:24px; background:#444; margin:0 5px;"></div>
                 <button class="btn-tool" id="btn-audio-manager" data-i18n-title="tooltip.audioManager"
-                    title="Gerenciador de Áudio">
+                    title="Gerenciador de Áudio" aria-label="Gerenciador de Áudio">
                     🎵
                 </button>
                 <button class="btn-tool" id="btn-toggle-mute" data-i18n-title="tooltip.toggleMute"
-                    title="Mutar/Desmutar">
+                    title="Mutar/Desmutar" aria-label="Mutar/Desmutar">
                     🔊
                 </button>
             </div>
@@ -59,7 +59,7 @@
             <!-- Grupo: Controles de Execução -->
             <div class="toolbar-group">
 
-                <button class="btn-play" id="btn-play" data-i18n-title="tooltip.play">▶</button>
+                <button class="btn-play" id="btn-play" data-i18n-title="tooltip.play" aria-label="Reproduzir">▶</button>
                 <button class="btn-pause hidden" id="btn-pause" data-i18n-title="tooltip.pause"><span
                         data-i18n="toolbar.pause">⏸
                         Pause</span></button>
@@ -97,7 +97,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h3 data-i18n="settings.title">⚙️ Configurações do Editor</h3>
-                    <button class="btn-close-modal" id="btn-close-settings">✖</button>
+                    <button class="btn-close-modal" id="btn-close-settings" aria-label="Fechar">✖</button>
                 </div>
                 <div class="modal-body">
                     <!-- Seletor de Idioma -->
@@ -107,7 +107,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label data-i18n="settings.gridSize">Tamanho da Grid (px)</label>
+                        <label data-i18n="settings.gridSize" for="conf-grid-size">Tamanho da Grid (px)</label>
                         <input type="number" id="conf-grid-size" value="50" min="8" max="128" step="8">
                     </div>
                     <div class="form-group-checkbox">
@@ -174,7 +174,7 @@
             <!-- Área do Canvas (Centro) -->
             <div class="canvas-area">
                 <div class="canvas-container">
-                    <canvas id="game-canvas" tabindex="0"></canvas>
+                    <canvas id="game-canvas" tabindex="0" aria-label="Área de edição e simulação do jogo"></canvas>
                     <div class="info-overlay">
                         <div class="info-item">
                             <span class="info-label">FPS:</span>
@@ -221,7 +221,7 @@
         <div class="painel-console collapsed" id="painel-console">
             <div class="painel-header">
                 <h3>📟 Console</h3>
-                <button class="btn-collapse" id="btn-toggle-console">▼</button>
+                <button class="btn-collapse" id="btn-toggle-console" aria-label="Mostrar ou ocultar console">▼</button>
             </div>
             <div class="console-content" id="console-content">
                 <div class="console-log info">
@@ -244,7 +244,7 @@
             <!-- Esquerda: Imagem Global -->
             <div
                 style="flex: 2; background: #111; padding: 20px; overflow: auto; display: flex; justify-content: center; align-items: center; position: relative;">
-                <div id="upload-area"
+                <div id="upload-area" tabindex="0" role="button" aria-label="Carregar sprite sheet"
                     style="border: 2px dashed #444; padding: 40px; text-align: center; cursor: pointer;">
                     <span style="font-size: 40px;">📁</span>
                     <p style="color: #888;">Clique para carregar Sprite Sheet (Principal)</p>
@@ -260,7 +260,7 @@
                 style="flex: 1; background: #222; padding: 20px; display: flex; flex-direction: column; overflow-y: auto; border-left: 1px solid #444;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                     <h3 style="margin: 0; color: #fff;">✏️ Editor de Sprite</h3>
-                    <button id="btn-close-sprite"
+                    <button id="btn-close-sprite" aria-label="Fechar"
                         style="background: none; border: none; color: #fff; font-size: 20px; cursor: pointer;">✖</button>
                 </div>
 
@@ -268,12 +268,12 @@
                     <h4 style="color: #4ecdc4; margin-bottom: 10px;">Grid (Fatiar)</h4>
                     <div style="display: flex; gap: 10px;">
                         <div>
-                            <label style="display: block; font-size: 11px; color: #888;">Largura (px)</label>
+                            <label style="display: block; font-size: 11px; color: #888;" for="sprite-frame-width">Largura (px)</label>
                             <input type="number" id="sprite-frame-width" value="32"
                                 style="width: 100%; background: #333; border: 1px solid #444; color: white; padding: 5px;">
                         </div>
                         <div>
-                            <label style="display: block; font-size: 11px; color: #888;">Altura (px)</label>
+                            <label style="display: block; font-size: 11px; color: #888;" for="sprite-frame-height">Altura (px)</label>
                             <input type="number" id="sprite-frame-height" value="32"
                                 style="width: 100%; background: #333; border: 1px solid #444; color: white; padding: 5px;">
                         </div>
@@ -317,7 +317,7 @@
                     <div style="display: flex; gap: 5px; margin-bottom: 10px;">
                         <input type="text" id="inp-anim-name" placeholder="Nova (ex: attack)..."
                             style="flex:1; background:#333; border:1px solid #444; color:white; padding:5px;">
-                        <button id="btn-anim-create" style="background:#4ecdc4; border:none; width:30px;">+</button>
+                        <button id="btn-anim-create" aria-label="Criar animação" style="background:#4ecdc4; border:none; width:30px;">+</button>
                     </div>
                     <div class="list-container"
                         style="height: 150px; overflow-y: auto; background: #151520; border: 1px solid #333;">
@@ -350,7 +350,7 @@
                 style="flex: 1; min-width: 300px; background: #222; padding: 15px; display: flex; flex-direction: column; border-left: 1px solid #444; overflow-y: auto;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                     <h3 style="margin: 0; color: #fff;">⚙️ Propriedades</h3>
-                    <button id="btn-close-anim"
+                    <button id="btn-close-anim" aria-label="Fechar"
                         style="background: none; border: none; color: #fff; font-size: 20px; cursor: pointer;">✖</button>
                 </div>
 
@@ -361,7 +361,7 @@
 
                     <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
                         <div>
-                            <label style="font-size: 10px; color:#aaa;">FPS</label>
+                            <label style="font-size: 10px; color:#aaa;" for="inp-anim-speed">FPS</label>
                             <input type="number" id="inp-anim-speed" value="10"
                                 style="width: 50px; background:#333; border:1px solid #444; color:white;">
                         </div>
@@ -379,12 +379,12 @@
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Largura</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-frame-w">Largura</label>
                                 <input type="number" id="inp-anim-frame-w" placeholder="Auto"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#4ecdc4; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Altura</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-frame-h">Altura</label>
                                 <input type="number" id="inp-anim-frame-h" placeholder="Auto"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#4ecdc4; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
@@ -400,12 +400,12 @@
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Offset X</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-offset-x">Offset X</label>
                                 <input type="number" id="inp-anim-offset-x" placeholder="0"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#ff6b6b; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Offset Y</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-offset-y">Offset Y</label>
                                 <input type="number" id="inp-anim-offset-y" placeholder="0"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#ff6b6b; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
@@ -421,12 +421,12 @@
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Largura</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-draw-w">Largura</label>
                                 <input type="number" id="inp-anim-draw-w" placeholder="Auto"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#95e1d3; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
                             <div>
-                                <label style="font-size: 9px; color:#aaa;">Altura</label>
+                                <label style="font-size: 9px; color:#aaa;" for="inp-anim-draw-h">Altura</label>
                                 <input type="number" id="inp-anim-draw-h" placeholder="Auto"
                                     style="width: 55px; background:#222; border:1px solid #444; color:#95e1d3; text-align:center; font-size: 11px; padding: 3px;">
                             </div>
@@ -472,7 +472,7 @@
         <div class="window-header"
             style="background: #16213e; padding: 5px 10px; cursor: move; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #4ecdc4;">
             <h4 style="margin: 0; color: #4ecdc4; font-size: 12px;">🧱 Paleta de Tiles</h4>
-            <button id="btn-close-palette"
+            <button id="btn-close-palette" aria-label="Fechar"
                 style="background: none; border: none; color: #aaa; cursor: pointer;">✖</button>
         </div>
 
@@ -490,11 +490,11 @@
                     style="width: 40px; background: #111; border: 1px solid #444; color: white; font-size: 10px;">
             </div>
             <div style="display: flex; gap: 5px; margin-top: 5px; border-top: 1px solid #333; padding-top: 5px;">
-                <button id="btn-tool-pencil" title="Lápis (Pintar)"
+                <button id="btn-tool-pencil" title="Lápis (Pintar)" aria-label="Lápis (Pintar)"
                     style="flex: 1; border: 1px solid #444; background: #333; color: white; cursor: pointer; padding: 2px;">✏️</button>
-                <button id="btn-tool-eraser" title="Borracha (Apagar)"
+                <button id="btn-tool-eraser" title="Borracha (Apagar)" aria-label="Borracha (Apagar)"
                     style="flex: 1; border: 1px solid #444; background: #333; color: white; cursor: pointer; padding: 2px;">🧽</button>
-                <button id="btn-tool-solid" title="Solidificador (Colisão)"
+                <button id="btn-tool-solid" title="Solidificador (Colisão)" aria-label="Solidificador (Colisão)"
                     style="flex: 1; border: 1px solid #444; background: #333; color: white; cursor: pointer; padding: 2px;">🧱</button>
             </div>
         </div>
@@ -553,7 +553,7 @@
             <div
                 style="background: #2a1a40; padding: 15px; border-bottom: 2px solid #6a4c9c; display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0; color: #c9a0ff;">✨ Editor de Partículas</h3>
-                <button id="btn-close-particle-editor"
+                <button id="btn-close-particle-editor" aria-label="Fechar"
                     style="background: transparent; border: none; color: #c9a0ff; font-size: 24px; cursor: pointer;">✕</button>
             </div>
 

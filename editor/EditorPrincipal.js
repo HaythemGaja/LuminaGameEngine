@@ -419,6 +419,20 @@ class EditorPrincipal {
         // Botões de criar entidades
         const dropdownCriar = document.getElementById('dropdown-criar');
         if (dropdownCriar) {
+            // Teclado: Enter/Espaço no botão Criar foca o primeiro item.
+            // (O menu também abre via :focus-within no CSS; sem isto o
+            // dropdown só abria no hover do mouse.) Guard por target:
+            // a tecla borbulha dos itens, e Enter num item já é o clique
+            // nativo do <button> — não pode pular o foco de volta.
+            const btnCriar = document.getElementById('btn-criar');
+            btnCriar?.addEventListener('keydown', (e) => {
+                if (e.target !== btnCriar) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    dropdownCriar.querySelector('button')?.focus();
+                }
+            });
+
             dropdownCriar.addEventListener('click', (e) => {
                 if (e.target.dataset.tipo) {
                     this.criarEntidade(e.target.dataset.tipo);
@@ -2112,6 +2126,15 @@ class EditorPrincipal {
             pasta.aberta = !pasta.aberta;
             this.atualizarHierarquia();
         };
+        // Teclado: mesmo toggle do clique (Enter/Espaço)
+        leftSide.tabIndex = 0;
+        leftSide.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pasta.aberta = !pasta.aberta;
+                this.atualizarHierarquia();
+            }
+        });
         folderHeader.appendChild(leftSide);
 
         // Ações da Pasta (Add Subfolder, Remove)
@@ -2134,6 +2157,10 @@ class EditorPrincipal {
                 pasta.aberta = true;
             }
         };
+        btnAddSub.tabIndex = 0;
+        btnAddSub.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btnAddSub.click(); }
+        });
 
         // Botão x (Remover)
         const btnDel = document.createElement('span');
@@ -2146,6 +2173,10 @@ class EditorPrincipal {
             e.stopPropagation();
             this.removerPasta(pasta.id);
         };
+        btnDel.tabIndex = 0;
+        btnDel.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btnDel.click(); }
+        });
 
         actions.appendChild(btnAddSub);
         actions.appendChild(btnDel);
@@ -2210,6 +2241,17 @@ class EditorPrincipal {
         // Evento de Seleção
         item.addEventListener('click', (e) => {
             this.selecionarEntidade(entidade);
+        });
+
+        // Teclado: selecionar pelo Tab+Enter (o clique era só mouse; sem
+        // isto nenhuma entidade era alcançável sem mouse — painel de
+        // propriedades, Delete e renomear dependem da seleção)
+        item.tabIndex = 0;
+        item.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.selecionarEntidade(entidade);
+            }
         });
 
         // Evento de Renomear (Duplo Clique)
@@ -2356,7 +2398,7 @@ class EditorPrincipal {
                          <span style="font-weight:bold; font-size:12px; color:#eee;">${escHtml(nome)}</span>
                     </div>
                     <div style="display:flex; gap:10px;">
-                        ${removeBtn ? `<span class="btn-remove-component" data-comp-type="${escHtml(id)}" style="font-size:12px; cursor:pointer; color:#ff6b6b;" title="Remover Componente">✖</span>` : ''}
+                        ${removeBtn ? `<span class="btn-remove-component" data-comp-type="${escHtml(id)}" tabindex="0" role="button" aria-label="Remover componente" style="font-size:12px; cursor:pointer; color:#ff6b6b;" title="Remover Componente">✖</span>` : ''}
                         <span style="font-size:10px; color:#aaa;">▼</span>
                     </div>
                 </div>
@@ -3469,6 +3511,9 @@ class EditorPrincipal {
 
         // Botões Remover Componente
         document.querySelectorAll('.btn-remove-component').forEach(btn => {
+            btn.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); }
+            });
             btn.addEventListener('click', (e) => {
                 const tipo = e.target.dataset.compType;
                 if (confirm(`Remover ${tipo}?`)) {
@@ -4538,7 +4583,7 @@ class EditorPrincipal {
         const header = `
             <div id="ui-builder-header" style="padding:15px; background:#2c1e2e; border-bottom:1px solid #ff6b6b; display:flex; justify-content:space-between; align-items:center; cursor: move; user-select: none;">
                 <h3 style="margin:0; color:#ff6b6b;">❤️ ${i18n.t('ui.builderTitle')}</h3>
-                <button id="btn-close-ui" style="background:none; border:none; color:#ff6b6b; cursor:pointer; font-size:16px;">✖</button>
+                <button id="btn-close-ui" aria-label="Fechar" style="background:none; border:none; color:#ff6b6b; cursor:pointer; font-size:16px;">✖</button>
             </div>
         `;
 
@@ -4893,7 +4938,7 @@ class EditorPrincipal {
             picker.innerHTML = `
                 <div style="padding:10px; background:#333; border-bottom:1px solid #4ecdc4; display:flex; justify-content:space-between; align-items:center;">
                     <h4 style="margin:0; color:#4ecdc4;">🖼️ Select Image Asset</h4>
-                    <button id="btn-close-picker" style="background:none; border:none; color:#4ecdc4; cursor:pointer; font-size:16px;">✖</button>
+                    <button id="btn-close-picker" aria-label="Fechar" style="background:none; border:none; color:#4ecdc4; cursor:pointer; font-size:16px;">✖</button>
                 </div>
                 <div id="asset-list" style="flex:1; overflow-y:auto; padding:10px;"></div>
             `;

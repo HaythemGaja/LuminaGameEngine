@@ -41,7 +41,7 @@ export class EditorAudio {
                     <h2 style="margin:0; color:#4ecdc4; font-size:20px; display:flex; align-items:center; gap:10px;">
                         <span>🎵</span> Editor de Áudio
                     </h2>
-                    <button id="btn-close-audio-editor" style="background:none; border:none; color:#666; font-size:24px; cursor:pointer; transition:color 0.2s;">✕</button>
+                    <button id="btn-close-audio-editor" aria-label="Fechar" style="background:none; border:none; color:#666; font-size:24px; cursor:pointer; transition:color 0.2s;">✕</button>
                 </div>
                 
                 <!-- Body -->

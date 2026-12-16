@@ -91,6 +91,13 @@ export class EditorSpriteSheet {
         const inputFile = document.getElementById('input-sprite-file');
 
         uploadArea.onclick = () => inputFile.click();
+        // Teclado: a div era só mouse (clique/arrastar); Enter/Espaço abre o seletor
+        uploadArea.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                inputFile.click();
+            }
+        });
         inputFile.onchange = (e) => {
             const file = e.target.files[0];
             if (file) this.carregarImagem(file);

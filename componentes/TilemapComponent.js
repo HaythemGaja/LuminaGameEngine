@@ -79,8 +79,10 @@ class TilemapComponent {
         if (!this.ativo) return;
 
         // Otimização: Calcular range visível
-        // Por simplificação inicial, vamos desenhar tudo que está no Map
-        // (Em mapas gigantes isso precisará de Culling)
+        // O culling abaixo ainda itera o mapa inteiro, mas tudo que não
+        // depende do tile (escala, viewport, margens) é calculado uma vez
+        // aqui — antes era recalculado por tile por frame, junto com
+        // Object.entries + split(',').map(Number) por chave.
 
         // Salvar contexto
         // A entidade Tilemap geralmente fica no 0,0 do mundo, mas se ela se mover,
@@ -88,8 +90,25 @@ class TilemapComponent {
         const startX = this.entidade ? this.entidade.x : 0;
         const startY = this.entidade ? this.entidade.y : 0;
 
-        for (const [key, tileData] of Object.entries(this.tiles)) {
-            const [gx, gy] = key.split(',').map(Number);
+        // Escala Manual
+        const currentScale = this.scale || 1.0;
+        const size = this.tileSize * currentScale;
+
+        // Culling: dimensões sincronizadas da câmera para robustez
+        const zoom = camera.zoom || 1;
+        const vW = (camera.width || ctx.canvas.width) / zoom;
+        const vH = (camera.height || ctx.canvas.height) / zoom;
+        const camRight = camera.x + vW;
+        const camBottom = camera.y + vH;
+
+        // Margem de segurança (1 tile) para evitar que desapareçam nas bordas
+        const margin = size;
+
+        for (const key in this.tiles) {
+            const tileData = this.tiles[key];
+            const comma = key.indexOf(',');
+            const gx = comma === -1 ? Number(key) : Number(key.slice(0, comma));
+            const gy = comma === -1 ? NaN : Number(key.slice(comma + 1));
 
             // Suporte legado (apenas ID string) vs Objeto TileData
             const assetId = typeof tileData === 'object' ? tileData.assetId : tileData;
@@ -102,10 +121,6 @@ class TilemapComponent {
             // Se w/h não existirem no data, assumimos tileSize do mapa ou será pego da imagem depois
             // Mas idealmente o tileData vem do Palette com w/h
 
-            // Escala Manual
-            const currentScale = this.scale || 1.0;
-            const size = this.tileSize * currentScale;
-
             // Posição no Mundo (Ajustada pela escale)
             const worldX = startX + (gx * size);
             const worldY = startY + (gy * size);
@@ -115,16 +130,8 @@ class TilemapComponent {
             const drawY = worldY;
 
             // Culling simples (Otimização)
-            // Usar dimensões sincronizadas da câmera para robustez
-            const zoom = camera.zoom || 1;
-            const vW = (camera.width || ctx.canvas.width) / zoom;
-            const vH = (camera.height || ctx.canvas.height) / zoom;
-
-            // Margem de segurança (1 tile) para evitar que desapareçam nas bordas
-            const margin = size;
-
-            if (worldX + size + margin < camera.x || worldX - margin > camera.x + vW ||
-                worldY + size + margin < camera.y || worldY - margin > camera.y + vH) {
+            if (worldX + size + margin < camera.x || worldX - margin > camRight ||
+                worldY + size + margin < camera.y || worldY - margin > camBottom) {
                 continue;
             }
 
@@ -226,7 +233,9 @@ class TilemapComponent {
         this.desenhar(ctx, camera, assetManager, debugMode);
 
         // Retorna true para indicar que algo foi desenhado
-        return Object.keys(this.tiles).length > 0;
+        // (for-in até a primeira chave: Object.keys alocava todas só p/ contar)
+        for (const key in this.tiles) return true;
+        return false;
     }
 
     serializar() {
